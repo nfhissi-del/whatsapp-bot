@@ -2,6 +2,7 @@
 import { downloadMediaMessage, normalizeMessageContent } from '@whiskeysockets/baileys';
 import sharp from 'sharp';
 
+import { isOwner, loadSettings, senderIds } from './permissions.js';
 import { answerQuiz, showTotals, startQuiz, stopQuiz } from './quiz.js';
 
 const MENU = `🤖 مرحبا بك في البوت!
@@ -15,10 +16,12 @@ rules - قوانين المجموعة
 .score - النقاط العامة
 .sticker - حول صورة لستيكر
 .انشاء_لعبة - لعبة المحتال
-.admins - المشرفين
+.groupadmins - مشرفين المجموعة
 .groupinfo - معلومات المجموعة
+.owner - مالك البوت
+.ai سؤالك - الذكاء الاصطناعي (إلا حلو المالك)
 
-للمشرفين (رد على العضو ولا منشنو):
+للمالك وأدمن البوت (رد على العضو ولا منشنو):
 .kick / .ban - طرد
 .warn - إنذار
 .warnings - عرض الإنذارات
@@ -26,8 +29,11 @@ rules - قوانين المجموعة
 .delete - مسح رسالة
 .mute / .unmute - سد وحل المجموعة
 
-لصاحب البوت فقط:
-.ai سؤالك - الذكاء الاصطناعي
+للمالك فقط:
+.addadmin / .removeadmin - أدمن البوت
+.admins - لائحة أدمن البوت
+.botlock / .botunlock - قفل أوامر الإدارة
+.aiopen / .aiclose - حل .ai للجميع
 .translate - رد على رسالة باش تترجمها`;
 
 const RULES = `📜 قوانين مجموعة نبيل
@@ -108,9 +114,9 @@ export async function handleCommand(sock, msg) {
   if (!body) return;
 
   const from = msg.key.remoteJid;
-  // fromMe is the owner of the bot's number, typing on their own phone
-  const owner = Boolean(msg.key.fromMe);
-  const sender = msg.key.participant || (owner ? sock.user.id.replace(/:\d+/, '') : from);
+  // fromMe is the bot's own number; it has owner rights only if it is OWNER_NUMBER
+  const fromMe = Boolean(msg.key.fromMe);
+  const sender = msg.key.participant || (fromMe ? sock.user.id.replace(/:\d+/, '') : from);
   const [first] = body.split(/\s+/);
   const command = first.toLowerCase();
   const args = body.slice(first.length).trim();
@@ -146,15 +152,18 @@ export async function handleCommand(sock, msg) {
     }
   }
 
-  // Commands below spend the Gemini quota, so only the owner can use them
-  if (!owner) return;
+  // Commands below spend the Gemini quota: the owner's, unless .aiopen opened .ai
+  const isAi = (command === 'ai' || command === '.ai') && args;
+  if (!isAi && command !== '.translate') return;
+  const owner = isOwner(await senderIds(sock, msg));
 
-  if ((command === 'ai' || command === '.ai') && args) {
+  if (isAi) {
+    if (!owner && !(await loadSettings()).aiOpen) return;
     return say(await geminiReply(args,
       'أنت مساعد داخل واتساب. جاوب باختصار وبنفس لغة السؤال، بما فيها الدارجة المغربية.'));
   }
 
-  if (command === '.translate') {
+  if (owner) {
     const quoted = textOf(normalizeMessageContent(content.extendedTextMessage?.contextInfo?.quotedMessage));
     if (!quoted) return say('رد على رسالة مكتوبة بـ .translate (ولا .translate english)');
     const target = args || 'العربية، وإلا كان النص أصلا بالعربية فللإنجليزية';

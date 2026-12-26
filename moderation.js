@@ -2,6 +2,7 @@
 import { readFile, writeFile } from 'fs/promises';
 import { areJidsSameUser, normalizeMessageContent } from '@whiskeysockets/baileys';
 
+import { allIds, isOwner, loadSettings, ownerJid, roleOf, senderIds } from './permissions.js';
 import { isInsult } from './profanity.js';
 
 export const GROUP_NAME = 'نبيل';
@@ -10,7 +11,7 @@ const SUGGEST_AT = 3;
 const WARNINGS_FILE = './session/warnings.json';
 
 const ADMIN_COMMANDS = ['.ban', '.kick', '.warn', '.unwarn', '.warnings', '.mute', '.unmute', '.delete'];
-const OPEN_COMMANDS = ['.admins', '.groupinfo'];
+const OPEN_COMMANDS = ['.groupadmins', '.groupinfo'];
 
 // Members removed by a command, so they get no friendly goodbye
 export const removedByCommand = new Set();
@@ -44,13 +45,23 @@ async function addWarning(group, jid) {
   return count;
 }
 
-async function warn(sock, group, target, admins, reason) {
+// The owner and bot admins who are in the group, to be asked about a repeat offender
+async function deciders(sock, participants) {
+  const found = [];
+  for (const p of participants) {
+    if (await roleOf(await allIds(sock, idsOf(p))) !== 'member') found.push(p.id);
+  }
+  return found.length ? found : [ownerJid()].filter(Boolean);
+}
+
+async function warn(sock, group, target, participants, reason) {
   const count = await addWarning(group, target.id);
   let text = `⚠️ إنذار لـ ${tag(target.id)}: ${reason}\nعدد الإنذارات: ${count}`;
   const mentions = [target.id];
   if (count >= SUGGEST_AT) {
-    text += `\n\nتكررات المخالفة. ${admins.map(a => tag(a.id)).join(' ')}\nكنقترح الطرد: ردو على رسالتو بـ .kick إلا كنتو متافقين.`;
-    mentions.push(...admins.map(a => a.id));
+    const staff = await deciders(sock, participants);
+    text += `\n\nتكررات المخالفة. ${staff.map(tag).join(' ')}\nكنقترح الطرد: ردو على رسالتو بـ .kick إلا كنتو متافقين.`;
+    mentions.push(...staff);
   }
   await sock.sendMessage(group, { text, mentions });
 }
@@ -67,9 +78,8 @@ export async function handleModeration(sock, msg) {
 
   const command = body.split(/\s+/)[0].toLowerCase();
   const isCommand = ADMIN_COMMANDS.includes(command) || OPEN_COMMANDS.includes(command);
-  // fromMe is the owner of the bot's number, who is never warned
-  const owner = Boolean(msg.key.fromMe);
-  const insult = !owner && isInsult(body);
+  // fromMe is the bot's own number, which is never warned
+  const insult = !msg.key.fromMe && isInsult(body);
   if (!isCommand && !insult) return false;
 
   const meta = await sock.groupMetadata(group);
@@ -81,15 +91,18 @@ export async function handleModeration(sock, msg) {
     isSame(p, msg.key.participant) || isSame(p, msg.key.participantAlt));
   const say = (text, mentions = []) => sock.sendMessage(group, { text, mentions });
 
+  const ids = await allIds(sock, [...await senderIds(sock, msg), ...(sender ? idsOf(sender) : [])]);
+  const role = await roleOf(ids);
+
   // Without knowing who sent it, we can't tell that they are not an admin
-  if (insult && sender && !isAdmin(sender) && !isBot(sock, sender)) {
-    await warn(sock, group, sender, admins, 'كلام مسيء. راجع القوانين بـ .rules');
+  if (insult && sender && role === 'member' && !isAdmin(sender) && !isBot(sock, sender)) {
+    await warn(sock, group, sender, participants, 'كلام مسيء. راجع القوانين بـ .rules');
     console.log('Insult warning sent');
   }
   if (!isCommand) return false;
 
-  if (command === '.admins') {
-    await say(`👮 المشرفين:\n${admins.map(a => tag(a.id)).join('\n')}`, admins.map(a => a.id));
+  if (command === '.groupadmins') {
+    await say(`👮 مشرفين المجموعة:\n${admins.map(a => tag(a.id)).join('\n')}`, admins.map(a => a.id));
     return true;
   }
 
@@ -98,8 +111,12 @@ export async function handleModeration(sock, msg) {
     return true;
   }
 
-  if (!owner && !isAdmin(sender)) {
-    await say('هاد الأمر غير للمشرفين.');
+  if (role === 'member') {
+    await say('هاد الأمر غير للمالك وأدمن البوت.');
+    return true;
+  }
+  if (role === 'admin' && (await loadSettings()).locked) {
+    await say('🔒 أوامر الإدارة مقفولة، غير المالك يستعملها.');
     return true;
   }
 
@@ -168,13 +185,16 @@ export async function handleModeration(sock, msg) {
     return true;
   }
 
-  if (isAdmin(target) || isBot(sock, target)) {
-    await say('ما يمكنش تعاقب مشرف ولا صاحب البوت.');
+  const targetIds = await allIds(sock, idsOf(target));
+  // The owner may act on anyone; bot admins not on each other or on group admins
+  if (isBot(sock, target) || isOwner(targetIds) ||
+      (role !== 'owner' && (isAdmin(target) || await roleOf(targetIds) !== 'member'))) {
+    await say('ما يمكنش تعاقب المالك ولا مشرف ولا أدمن البوت.');
     return true;
   }
 
   if (command === '.warn') {
-    await warn(sock, group, target, admins, 'من عند المشرف.');
+    await warn(sock, group, target, participants, 'من عند الإدارة.');
     return true;
   }
 
