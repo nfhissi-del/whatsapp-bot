@@ -5,6 +5,7 @@ import { readdir, rm } from 'fs/promises';
 import { handleImpostor } from './impostor.js';
 import { welcomeSticker } from './avatar.js';
 import { handleCommand } from './commands.js';
+import { handlePermissions, ownerNumber } from './permissions.js';
 import { useSocket } from './quiz.js';
 import { GROUP_NAME, handleModeration, removedByCommand } from './moderation.js';
 
@@ -120,6 +121,7 @@ async function startBot() {
     for (const msg of messages) {
       if (!msg.message) continue;
       try {
+        if (await handlePermissions(sock, msg)) continue;
         if (await handleModeration(sock, msg)) continue;
         await handleImpostor(sock, msg);
         await handleCommand(sock, msg);
@@ -129,5 +131,7 @@ async function startBot() {
     }
   });
 }
+
+if (!ownerNumber()) console.log('OWNER_NUMBER is not set: owner commands are off');
 
 startBot().catch(console.error);
