@@ -3,6 +3,7 @@ import makeWASocket, { areJidsSameUser, DisconnectReason, useMultiFileAuthState 
 import { readdir, rm } from 'fs/promises';
 
 import { handleImpostor } from './impostor.js';
+import { welcomeSticker } from './avatar.js';
 
 const SESSION_DIR = './session';
 
@@ -115,6 +116,13 @@ async function startBot() {
 
         await sock.sendMessage(id, { text: WELCOME_TEXT });
         console.log('Welcome sent');
+
+        // The text is already out, so a failed sticker costs nothing else
+        try {
+          await sock.sendMessage(id, { sticker: await welcomeSticker(sock, member), isAnimated: true });
+        } catch (err) {
+          console.log('Sticker error:', err.message);
+        }
       }
     } catch (err) {
       console.log('Welcome error:', err.message);
