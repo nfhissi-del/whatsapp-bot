@@ -18,7 +18,13 @@ async function startBot() {
     return;
   }
 
-  const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
+  let { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
+
+  // A code that was never completed leaves a half login behind, which breaks the next attempt
+  if (state.creds.me && !state.creds.account) {
+    await clearSession();
+    ({ state, saveCreds } = await useMultiFileAuthState(SESSION_DIR));
+  }
 
   const sock = makeWASocket({
     auth: state,
