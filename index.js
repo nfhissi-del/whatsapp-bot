@@ -2,6 +2,8 @@
 import makeWASocket, { areJidsSameUser, DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
 import { readdir, rm } from 'fs/promises';
 
+import { handleImpostor } from './impostor.js';
+
 const SESSION_DIR = './session';
 
 // New members are welcomed only in groups whose name contains this
@@ -119,6 +121,18 @@ async function startBot() {
     }
   });
 
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    // Only live messages: replayed history must not move a game
+    if (type !== 'notify') return;
+    for (const msg of messages) {
+      try {
+        await handleImpostor(sock, msg);
+      } catch (err) {
+        console.log('Impostor error:', err.message);
+      }
+    }
+  });
+
   sock.ev.on('messages.upsert', async ({ messages }) => {
     const msg = messages[0];
     if (!msg?.message || msg.key.fromMe) return;
@@ -131,7 +145,7 @@ async function startBot() {
 
     if (command === 'menu') {
       await sock.sendMessage(from, {
-        text: '🤖 مرحبا بك في البوت!\n\nping - اختبار البوت\ncreator - معلومات البوت\nai سؤالك - سول الذكاء الاصطناعي'
+        text: '🤖 مرحبا بك في البوت!\n\nping - اختبار البوت\ncreator - معلومات البوت\nai سؤالك - سول الذكاء الاصطناعي\n.انشاء_لعبة - لعبة المحتال'
       });
     }
 
