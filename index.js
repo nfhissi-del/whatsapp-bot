@@ -5,6 +5,7 @@ import { readdir, rm } from 'fs/promises';
 import { handleImpostor } from './impostor.js';
 import { welcomeSticker } from './avatar.js';
 import { handleCommand } from './commands.js';
+import { useSocket } from './quiz.js';
 import { GROUP_NAME, handleModeration, removedByCommand } from './moderation.js';
 
 const SESSION_DIR = './session';
@@ -40,6 +41,7 @@ async function startBot() {
   });
 
   sock.ev.on('creds.update', saveCreds);
+  useSocket(sock);
 
   let pairingTimer;
 

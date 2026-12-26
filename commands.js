@@ -1,8 +1,8 @@
 // The bot's chat commands. The impostor game lives in impostor.js.
-import { randomInt } from 'crypto';
-import { readFile, writeFile } from 'fs/promises';
 import { downloadMediaMessage, normalizeMessageContent } from '@whiskeysockets/baileys';
 import sharp from 'sharp';
+
+import { answerQuiz, showTotals, startQuiz, stopQuiz } from './quiz.js';
 
 const MENU = `🤖 مرحبا بك في البوت!
 
@@ -10,8 +10,9 @@ ping - اختبار البوت
 creator - معلومات البوت
 rules - قوانين المجموعة
 .vote السؤال | اقتراح | اقتراح - تصويت
-.quiz - سؤال ثقافة عامة
-.score - النقاط
+.quiz - مسابقة بجولات بلا حدود
+.quizstop - توقيف المسابقة
+.score - النقاط العامة
 .sticker - حول صورة لستيكر
 .انشاء_لعبة - لعبة المحتال
 .admins - المشرفين
@@ -37,38 +38,6 @@ const RULES = `📜 قوانين مجموعة نبيل
 4. ممنوع الرسائل المزعجة (سبام).
 5. ما تنشرش معلومات ولا صور ديال شي واحد بلا إذنو.`;
 
-// The first choice is the right one; choices are shuffled when asked
-const QUESTIONS = [
-  ['شنو هي عاصمة المغرب؟', 'الرباط', 'الدار البيضاء', 'فاس', 'مراكش'],
-  ['شحال من قارة فالعالم؟', '7', '5', '6', '8'],
-  ['شنو هو أكبر محيط؟', 'الهادي', 'الأطلسي', 'الهندي', 'المتجمد الشمالي'],
-  ['شنو هو أعلى جبل فالمغرب؟', 'توبقال', 'مكون', 'بويبلان', 'تدغين'],
-  ['شنو هو أقرب كوكب للشمس؟', 'عطارد', 'الزهرة', 'الأرض', 'المريخ'],
-  ['شحال من لاعب ففريق كرة القدم فالملعب؟', '11', '9', '10', '12'],
-  ['شنو هي عاصمة اليابان؟', 'طوكيو', 'أوساكا', 'سيول', 'بكين'],
-  ['شنو هو الرمز الكيميائي للماء؟', 'H2O', 'CO2', 'O2', 'NaCl'],
-  ['فين كاينة جامعة القرويين؟', 'فاس', 'مكناس', 'الرباط', 'تطوان'],
-  ['شنو هو أكبر حيوان فالعالم؟', 'الحوت الأزرق', 'الفيل', 'الزرافة', 'القرش'],
-  ['شحال من سورة فالقرآن الكريم؟', '114', '110', '120', '99'],
-  ['شنو هي أطول سورة فالقرآن؟', 'البقرة', 'آل عمران', 'النساء', 'الكهف'],
-  ['شنو هي أكبر صحرا حارة فالعالم؟', 'الصحراء الكبرى', 'الربع الخالي', 'كالاهاري', 'غوبي'],
-  ['شكون اللي كتب "المقدمة"؟', 'ابن خلدون', 'ابن بطوطة', 'ابن رشد', 'ابن سينا'],
-  ['فأي عام استقل المغرب؟', '1956', '1944', '1962', '1975'],
-  ['شحال من دقيقة فنهار كامل؟', '1440', '1240', '3600', '960']
-];
-
-const SCORES_FILE = './session/quiz-scores.json';
-const quizzes = new Map(); // one open question per chat
-
-const loadScores = async () => {
-  try {
-    return JSON.parse(await readFile(SCORES_FILE, 'utf8'));
-  } catch {
-    return {};
-  }
-};
-
-const tag = jid => `@${jid.split('@')[0]}`;
 const textOf = content => (content?.conversation || content?.extendedTextMessage?.text ||
   content?.imageMessage?.caption || '').trim();
 
@@ -161,42 +130,10 @@ export async function handleCommand(sock, msg) {
     return sock.sendMessage(from, { poll: { name: question, values, selectableCount: 1 } });
   }
 
-  if (command === '.quiz') {
-    let quiz = quizzes.get(from);
-    if (!quiz) {
-      const [question, ...choices] = QUESTIONS[randomInt(QUESTIONS.length)];
-      const right = choices[0];
-      for (let i = choices.length - 1; i > 0; i--) {
-        const j = randomInt(i + 1);
-        [choices[i], choices[j]] = [choices[j], choices[i]];
-      }
-      quiz = { question, choices, answer: String(choices.indexOf(right) + 1), tried: new Set() };
-      quizzes.set(from, quiz);
-    }
-    const list = quiz.choices.map((choice, i) => `${i + 1}. ${choice}`).join('\n');
-    return say(`❓ ${quiz.question}\n\n${list}\n\nجاوب بالرقم، عندك محاولة وحدة.`);
-  }
-
-  if (/^[1-4]$/.test(body)) {
-    const quiz = quizzes.get(from);
-    if (!quiz || quiz.tried.has(sender)) return;
-    quiz.tried.add(sender);
-    if (body !== quiz.answer) return;
-
-    quizzes.delete(from);
-    const scores = await loadScores();
-    scores[from] ??= {};
-    const points = scores[from][sender] = (scores[from][sender] || 0) + 1;
-    await writeFile(SCORES_FILE, JSON.stringify(scores));
-    return say(`✅ صحيح ${tag(sender)}! عندك ${points} نقطة.`, [sender]);
-  }
-
-  if (command === '.score' && !args) {
-    const board = Object.entries((await loadScores())[from] || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
-    if (!board.length) return say('ما كايناش نقاط. بدا بـ .quiz');
-    return say(`🏆 النقاط\n\n${board.map(([jid, n], i) => `${i + 1}. ${tag(jid)}: ${n}`).join('\n')}`,
-      board.map(([jid]) => jid));
-  }
+  if (command === '.quiz' && !args) return startQuiz(from);
+  if (command === '.quizstop' && !args) return stopQuiz(from);
+  if (command === '.score' && !args) return showTotals(from);
+  if (/^[1-4]$/.test(body)) return answerQuiz(from, sender, body);
 
   if (command === '.sticker') {
     try {
