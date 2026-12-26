@@ -3,7 +3,9 @@
 import { randomInt } from 'crypto';
 import { areJidsSameUser, normalizeMessageContent } from '@whiskeysockets/baileys';
 
-const MIN_PLAYERS = 3;
+const MIN_PLAYERS = 2;
+// With two players a vote always ties, so the impostor guesses the word instead
+const GUESSES = 3;
 const MAX_PLAYERS = 8;
 
 const WORDS = [
@@ -18,6 +20,9 @@ const games = new Map();
 
 const findPlayer = (game, jid) => game.players.find(p => areJidsSameUser(p, jid));
 const tag = jid => `@${jid.split('@')[0]}`;
+// الطاجين, طاجين and طاجينْ are the same guess
+const bare = word => word.trim().replace(/[\u064B-\u0652ـ]/g, '').replace(/[أإآ]/g, 'ا')
+  .replace(/ة/g, 'ه').replace(/^ال/, '');
 
 export async function handleImpostor(sock, msg) {
   const group = msg.key.remoteJid;
@@ -39,7 +44,7 @@ export async function handleImpostor(sock, msg) {
     return say(`🕵️ لعبة المحتال!\n${tag(sender)} صاوب لعبة.\n\nاكتب .انضم باش تلعب (من ${MIN_PLAYERS} لـ ${MAX_PLAYERS})\nومن بعد .ابدأ`, [sender]);
   }
 
-  if (!['.انضم', '.ابدا', '.صوت', '.انهاء'].includes(command)) return;
+  if (!['.انضم', '.ابدا', '.صوت', '.خمن', '.انهاء'].includes(command)) return;
   if (!game) return say('ما كايناش لعبة. اكتب .انشاء_لعبة');
 
   if (command === '.انضم') {
@@ -82,11 +87,35 @@ export async function handleImpostor(sock, msg) {
 
     // Someone may have ended the game while the words were being sent
     if (games.get(group) !== game) return;
+    if (game.players.length === 2) {
+      game.phase = 'guessing';
+      game.guesses = GUESSES;
+      return say(`🎬 بدات اللعبة! شوفو الخاص.\n\n${game.players.map(tag).join('\n')}\n\nاللي عندو الكلمة يعطي تلميحة بكلمة وحدة، والمحتال يخمن: .خمن الكلمة\nعندو ${GUESSES} محاولات.`, game.players);
+    }
     game.phase = 'voting';
     return say(`🎬 بدات اللعبة! شوفو الخاص.\n\nكل واحد يكتب كلمة وحدة عندها علاقة بالكلمة السرية:\n${game.players.map(tag).join('\n')}\n\nملي تساليو، صوتو: .صوت @فلان`, game.players);
   }
 
+  if (command === '.خمن') {
+    if (game.phase !== 'guessing') return say('التخمين غير فلعبة ديال 2.');
+    if (!areJidsSameUser(sender, game.impostor)) return say('غير المحتال يقدر يخمن.');
+    const guess = body.slice(body.split(/\s+/)[0].length);
+    if (!guess.trim()) return say('اكتب: .خمن الكلمة');
+
+    const right = bare(guess) === bare(game.word);
+    if (!right && --game.guesses > 0) {
+      return say(`❌ ماشي هي. باقي ليك ${game.guesses}. تلميحة أخرى!`);
+    }
+    games.delete(group);
+    const holder = game.players.find(p => p !== game.impostor);
+    const result = right
+      ? `🎉 ${tag(game.impostor)} لقا الكلمة وربح!`
+      : `😈 سالاو المحاولات، ${tag(holder)} ربح!`;
+    return say(`${result}\n\nالكلمة: ${game.word}`, [game.impostor, holder]);
+  }
+
   // .صوت
+  if (game.phase === 'guessing') return say('فلعبة ديال 2 ما كاينش تصويت. المحتال يكتب: .خمن الكلمة');
   if (game.phase !== 'voting') return say('مازال ما بدا التصويت.');
   const mentioned = content.extendedTextMessage?.contextInfo?.mentionedJid?.[0];
   const target = mentioned && findPlayer(game, mentioned);
