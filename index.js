@@ -1,8 +1,12 @@
 
-import makeWASocket, { DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
+import makeWASocket, { areJidsSameUser, DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
 import { readdir, rm } from 'fs/promises';
 
 const SESSION_DIR = './session';
+
+// New members are welcomed only in groups whose name contains this
+const WELCOME_GROUP = 'نبيل';
+const WELCOME_TEXT = '👋 أهلاً بك في مجموعة نبيل!';
 
 // Empties the folder instead of removing it, so it can be a mounted volume.
 async function clearSession() {
@@ -63,6 +67,26 @@ async function startBot() {
     }
 
     setTimeout(() => startBot().catch(console.error), 3000);
+  });
+
+  sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
+    if (action !== 'add') return;
+
+    try {
+      const { subject } = await sock.groupMetadata(id);
+      if (!subject.includes(WELCOME_GROUP)) return;
+
+      for (const member of participants) {
+        // The bot being added to the group is not a new member to greet
+        if (areJidsSameUser(member.id, sock.user?.id) ||
+            areJidsSameUser(member.id, sock.user?.lid)) continue;
+
+        await sock.sendMessage(id, { text: WELCOME_TEXT });
+        console.log('Welcome sent');
+      }
+    } catch (err) {
+      console.log('Welcome error:', err.message);
+    }
   });
 
   sock.ev.on('messages.upsert', async ({ messages }) => {
