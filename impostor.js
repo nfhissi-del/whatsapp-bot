@@ -33,7 +33,10 @@ export async function handleImpostor(sock, msg) {
   if (!body.startsWith('.')) return;
 
   // .إنشاء_لعبة and .أبدأ are the same commands as .انشاء_لعبة and .ابدا
-  const command = body.split(/\s+/)[0].replace(/[أإآ]/g, 'ا');
+  // .لعبة محتال is the short way to start one
+  const command = /^\.لعب[ةه][\s_]+(ال)?محتال$/.test(body)
+    ? '.انشاء_لعبة'
+    : body.split(/\s+/)[0].replace(/[أإآ]/g, 'ا');
   const sender = msg.key.participant;
   const game = games.get(group);
   const say = (text, mentions = []) => sock.sendMessage(group, { text, mentions });
@@ -45,7 +48,7 @@ export async function handleImpostor(sock, msg) {
   }
 
   if (!['.انضم', '.ابدا', '.صوت', '.خمن', '.انهاء'].includes(command)) return;
-  if (!game) return say('ما كايناش لعبة. اكتب .انشاء_لعبة');
+  if (!game) return say('ما كايناش لعبة. اكتب .لعبة محتال');
 
   if (command === '.انضم') {
     if (game.phase !== 'lobby') return say('اللعبة بدات، تسنى الجاية.');
