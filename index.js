@@ -14,6 +14,36 @@ async function clearSession() {
   await Promise.all(files.map(f => rm(`${SESSION_DIR}/${f}`, { recursive: true, force: true })));
 }
 
+// Sends one question to Gemini and returns the text of its answer
+async function askAI(question) {
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Api-Revision': '2026-05-20',
+      'x-goog-api-key': process.env.GEMINI_API_KEY
+    },
+    body: JSON.stringify({
+      model: process.env.GEMINI_MODEL || 'gemini-helium',
+      system_instruction: 'أنت مساعد داخل واتساب. جاوب باختصار وبنفس لغة السؤال، بما فيها الدارجة المغربية.',
+      input: question,
+      store: false
+    }),
+    signal: AbortSignal.timeout(30000)
+  });
+  if (!res.ok) throw new Error(`Gemini returned ${res.status}`);
+
+  const { steps = [] } = await res.json();
+  const answer = steps
+    .filter(step => step.type === 'model_output')
+    .flatMap(step => step.content || [])
+    .map(part => part.text || '')
+    .join('')
+    .trim();
+  if (!answer) throw new Error('Gemini returned no text');
+  return answer;
+}
+
 async function startBot() {
   const number = (process.env.PHONE_NUMBER || '').replace(/\D/g, '');
 
@@ -101,7 +131,7 @@ async function startBot() {
 
     if (command === 'menu') {
       await sock.sendMessage(from, {
-        text: '🤖 مرحبا بك في البوت!\n\nping - اختبار البوت\ncreator - معلومات البوت'
+        text: '🤖 مرحبا بك في البوت!\n\nping - اختبار البوت\ncreator - معلومات البوت\nai سؤالك - سول الذكاء الاصطناعي'
       });
     }
 
@@ -111,6 +141,23 @@ async function startBot() {
 
     if (command === 'creator') {
       await sock.sendMessage(from, { text: 'صُنع باستعمال Baileys ❤️' });
+    }
+
+    const question = body.trim().match(/^ai\s+([\s\S]+)/i)?.[1];
+    if (question) {
+      let text;
+      if (!process.env.GEMINI_API_KEY) {
+        console.log('AI error: GEMINI_API_KEY is not set');
+        text = 'الذكاء الاصطناعي مازال ما تفعلش.';
+      } else {
+        try {
+          text = await askAI(question.slice(0, 2000));
+        } catch (err) {
+          console.log('AI error:', err.message);
+          text = 'ما قدرتش نجاوب دبا، عاود من بعد.';
+        }
+      }
+      await sock.sendMessage(from, { text });
     }
   });
 }
