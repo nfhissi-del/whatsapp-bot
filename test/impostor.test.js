@@ -46,6 +46,15 @@ test('two players: three wrong guesses and the other player wins', async () => {
   assert.match(reply(await send(impostor, '.خمن غلط')), new RegExp(`@${holder[0]} ربح`));
 });
 
+test('.لعبة محتال starts a game', async () => {
+  for (const [i, text] of ['.لعبة محتال', '.لعبه المحتال', '.لعبة_محتال', '.انشاء_لعبة'].entries()) {
+    const { send } = table(`s${i}@g.us`);
+    assert.match(reply(await send('1@lid', text)), /صاوب لعبة/, text);
+  }
+  const { send } = table('s9@g.us');
+  assert.equal(reply(await send('1@lid', '.لعبة أخرى')), '');
+});
+
 test('three players still vote, and one player is not enough', async () => {
   const { send, start } = table('c@g.us');
   await send('1@lid', '.انشاء_لعبة');
