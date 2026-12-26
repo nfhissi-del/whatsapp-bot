@@ -1,5 +1,14 @@
 
-import makeWASocket, { useMultiFileAuthState } from '@whiskeysockets/baileys';
+import makeWASocket, { DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
+import { readdir, rm } from 'fs/promises';
+
+const SESSION_DIR = './session';
+
+// Empties the folder instead of removing it, so it can be a mounted volume.
+async function clearSession() {
+  const files = await readdir(SESSION_DIR);
+  await Promise.all(files.map(f => rm(`${SESSION_DIR}/${f}`, { recursive: true, force: true })));
+}
 
 async function startBot() {
   const number = (process.env.PHONE_NUMBER || '').replace(/\D/g, '');
@@ -9,7 +18,13 @@ async function startBot() {
     return;
   }
 
-  const { state, saveCreds } = await useMultiFileAuthState('./session');
+  let { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
+
+  // A code that was never completed leaves a half login behind, which breaks the next attempt
+  if (state.creds.me && !state.creds.account) {
+    await clearSession();
+    ({ state, saveCreds } = await useMultiFileAuthState(SESSION_DIR));
+  }
 
   const sock = makeWASocket({
     auth: state,
@@ -18,8 +33,10 @@ async function startBot() {
 
   sock.ev.on('creds.update', saveCreds);
 
+  let pairingTimer;
+
   if (!state.creds.registered) {
-    setTimeout(async () => {
+    pairingTimer = setTimeout(async () => {
       try {
         const code = await sock.requestPairingCode(number);
         console.log('PAIRING CODE:', code);
@@ -29,8 +46,23 @@ async function startBot() {
     }, 3000);
   }
 
-  sock.ev.on('connection.update', ({ connection }) => {
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
+    if (!connection) return;
     console.log('Connection:', connection);
+    if (connection !== 'close') return;
+
+    clearTimeout(pairingTimer);
+    const reason = lastDisconnect?.error?.output?.statusCode;
+    console.log('Disconnect reason:', reason);
+
+    // WhatsApp closes the connection right after a code is accepted, so we must
+    // reconnect. A logged-out or never-linked session can't be reused.
+    if (reason === DisconnectReason.loggedOut ||
+        (!state.creds.registered && !state.creds.account)) {
+      await clearSession();
+    }
+
+    setTimeout(() => startBot().catch(console.error), 3000);
   });
 
   sock.ev.on('messages.upsert', async ({ messages }) => {
