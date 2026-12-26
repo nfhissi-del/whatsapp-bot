@@ -5,11 +5,11 @@ import { readdir, rm } from 'fs/promises';
 import { handleImpostor } from './impostor.js';
 import { welcomeSticker } from './avatar.js';
 import { handleCommand } from './commands.js';
+import { GROUP_NAME, handleModeration, removedByCommand } from './moderation.js';
 
 const SESSION_DIR = './session';
 
 // Members are welcomed and seen off only in groups whose name contains this
-const WELCOME_GROUP = 'نبيل';
 const WELCOME_TEXT = '👋 أهلاً بك في مجموعة نبيل!';
 
 // Empties the folder instead of removing it, so it can be a mounted volume.
@@ -78,7 +78,7 @@ async function startBot() {
 
     try {
       const { subject } = await sock.groupMetadata(id);
-      if (!subject.includes(WELCOME_GROUP)) return;
+      if (!subject.includes(GROUP_NAME)) return;
 
       for (const member of participants) {
         // The bot itself joining or leaving needs no greeting
@@ -86,6 +86,9 @@ async function startBot() {
             areJidsSameUser(member.id, sock.user?.lid)) continue;
 
         if (action === 'remove') {
+          // Someone removed by .kick or .ban is not wished farewell
+          if (removedByCommand.delete(member.id)) continue;
+
           await sock.sendMessage(id, {
             text: `👋 بالسلامة @${member.id.split('@')[0]}، غادي نتوحشوك!`,
             mentions: [member.id]
@@ -115,6 +118,7 @@ async function startBot() {
     for (const msg of messages) {
       if (!msg.message) continue;
       try {
+        if (await handleModeration(sock, msg)) continue;
         await handleImpostor(sock, msg);
         await handleCommand(sock, msg);
       } catch (err) {
