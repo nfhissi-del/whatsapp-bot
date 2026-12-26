@@ -4,10 +4,11 @@ import { readdir, rm } from 'fs/promises';
 
 import { handleImpostor } from './impostor.js';
 import { welcomeSticker } from './avatar.js';
+import { handleCommand } from './commands.js';
 
 const SESSION_DIR = './session';
 
-// New members are welcomed only in groups whose name contains this
+// Members are welcomed and seen off only in groups whose name contains this
 const WELCOME_GROUP = 'نبيل';
 const WELCOME_TEXT = '👋 أهلاً بك في مجموعة نبيل!';
 
@@ -15,36 +16,6 @@ const WELCOME_TEXT = '👋 أهلاً بك في مجموعة نبيل!';
 async function clearSession() {
   const files = await readdir(SESSION_DIR);
   await Promise.all(files.map(f => rm(`${SESSION_DIR}/${f}`, { recursive: true, force: true })));
-}
-
-// Sends one question to Gemini and returns the text of its answer
-async function askAI(question) {
-  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Api-Revision': '2026-05-20',
-      'x-goog-api-key': process.env.GEMINI_API_KEY
-    },
-    body: JSON.stringify({
-      model: process.env.GEMINI_MODEL || 'gemini-helium',
-      system_instruction: 'أنت مساعد داخل واتساب. جاوب باختصار وبنفس لغة السؤال، بما فيها الدارجة المغربية.',
-      input: question,
-      store: false
-    }),
-    signal: AbortSignal.timeout(30000)
-  });
-  if (!res.ok) throw new Error(`Gemini returned ${res.status}`);
-
-  const { steps = [] } = await res.json();
-  const answer = steps
-    .filter(step => step.type === 'model_output')
-    .flatMap(step => step.content || [])
-    .map(part => part.text || '')
-    .join('')
-    .trim();
-  if (!answer) throw new Error('Gemini returned no text');
-  return answer;
 }
 
 async function startBot() {
@@ -103,16 +74,25 @@ async function startBot() {
   });
 
   sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
-    if (action !== 'add') return;
+    if (action !== 'add' && action !== 'remove') return;
 
     try {
       const { subject } = await sock.groupMetadata(id);
       if (!subject.includes(WELCOME_GROUP)) return;
 
       for (const member of participants) {
-        // The bot being added to the group is not a new member to greet
+        // The bot itself joining or leaving needs no greeting
         if (areJidsSameUser(member.id, sock.user?.id) ||
             areJidsSameUser(member.id, sock.user?.lid)) continue;
+
+        if (action === 'remove') {
+          await sock.sendMessage(id, {
+            text: `👋 بالسلامة @${member.id.split('@')[0]}، غادي نتوحشوك!`,
+            mentions: [member.id]
+          });
+          console.log('Goodbye sent');
+          continue;
+        }
 
         await sock.sendMessage(id, { text: WELCOME_TEXT });
         console.log('Welcome sent');
@@ -130,56 +110,16 @@ async function startBot() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    // Only live messages: replayed history must not move a game
+    // 'notify' is a live message from a phone. Replayed history and the bot's own replies are not
     if (type !== 'notify') return;
     for (const msg of messages) {
+      if (!msg.message) continue;
       try {
         await handleImpostor(sock, msg);
+        await handleCommand(sock, msg);
       } catch (err) {
-        console.log('Impostor error:', err.message);
+        console.log('Command error:', err.message);
       }
-    }
-  });
-
-  sock.ev.on('messages.upsert', async ({ messages }) => {
-    const msg = messages[0];
-    if (!msg?.message || msg.key.fromMe) return;
-
-    const from = msg.key.remoteJid;
-    const body = msg.message.conversation ||
-      msg.message.extendedTextMessage?.text || '';
-
-    const command = body.trim().toLowerCase();
-
-    if (command === 'menu') {
-      await sock.sendMessage(from, {
-        text: '🤖 مرحبا بك في البوت!\n\nping - اختبار البوت\ncreator - معلومات البوت\nai سؤالك - سول الذكاء الاصطناعي\n.انشاء_لعبة - لعبة المحتال'
-      });
-    }
-
-    if (command === 'ping') {
-      await sock.sendMessage(from, { text: 'Pong! 🏓 البوت خدام.' });
-    }
-
-    if (command === 'creator') {
-      await sock.sendMessage(from, { text: 'صُنع باستعمال Baileys ❤️' });
-    }
-
-    const question = body.trim().match(/^ai\s+([\s\S]+)/i)?.[1];
-    if (question) {
-      let text;
-      if (!process.env.GEMINI_API_KEY) {
-        console.log('AI error: GEMINI_API_KEY is not set');
-        text = 'الذكاء الاصطناعي مازال ما تفعلش.';
-      } else {
-        try {
-          text = await askAI(question.slice(0, 2000));
-        } catch (err) {
-          console.log('AI error:', err.message);
-          text = 'ما قدرتش نجاوب دبا، عاود من بعد.';
-        }
-      }
-      await sock.sendMessage(from, { text });
     }
   });
 }
