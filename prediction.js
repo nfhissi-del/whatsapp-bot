@@ -1,5 +1,6 @@
+import { addPoints, showLeaderboard } from './points.js';
+
 const rounds = new Map();
-const scores = new Map();
 
 export async function handlePrediction(sock, msg, body, sender) {
   const chat = msg.key.remoteJid;
@@ -52,12 +53,11 @@ export async function handlePrediction(sock, msg, body, sender) {
     else if (!['1', '2'].includes(args)) await say('كتب .توقعسالي 1 أو .توقعسالي 2');
     else {
       rounds.delete(chat);
-      const board = scores.get(chat) ?? new Map();
-      scores.set(chat, board);
       let winners = 0;
       for (const [player, pick] of round.picks) {
-        if (pick !== args) continue;
-        board.set(player, (board.get(player) ?? 0) + 10);
+        // The host decides the answer, so the host can't win it
+        if (pick !== args || player === round.host) continue;
+        await addPoints(chat, player, 10);
         winners++;
       }
       await say(`🏆 الجواب الصحيح: ${args === '1' ? round.a : round.b}\nعدد اللي صابو: ${winners}\nكل واحد ربح 10 نقط.`);
@@ -65,13 +65,6 @@ export async function handlePrediction(sock, msg, body, sender) {
     return true;
   }
 
-  const board = [...(scores.get(chat) ?? new Map())]
-    .sort((a, b) => b[1] - a[1]);
-  if (!board.length) await say('ما كايناش نقاط دابا.');
-  else {
-    const lines = board.map(([jid, points], i) =>
-      `${i + 1}. @${jid.split('@')[0]} — ${points} نقطة`);
-    await say(`🏆 الترتيب\n${lines.join('\n')}`, board.map(([jid]) => jid));
-  }
+  await showLeaderboard(chat, say);
   return true;
 }

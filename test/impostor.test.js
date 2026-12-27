@@ -1,8 +1,17 @@
 // The impostor game against a fake socket: npm test
-import { test } from 'node:test';
+import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, mkdir } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 import { handleImpostor } from '../impostor.js';
+
+// Winners' points are written under ./session, so work in an empty folder
+before(async () => {
+  process.chdir(await mkdtemp(join(tmpdir(), 'impostor-')));
+  await mkdir('session');
+});
 
 function table(group) {
   const sent = [];

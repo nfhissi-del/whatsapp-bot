@@ -19,7 +19,7 @@ export async function loadSettings() {
       if (err.code !== 'ENOENT') console.log('Settings file error:', err.message);
     }
     // Each admin is the list of ids WhatsApp uses for one person
-    settings = { admins: [], locked: false, aiOpen: false, ...saved };
+    settings = { admins: [], locked: false, aiOpen: true, ...saved };
   }
   return settings;
 }
@@ -56,6 +56,31 @@ export function senderIds(sock, msg) {
   if (key.fromMe) return allIds(sock, [sock.user?.id, sock.user?.lid]);
   if (key.remoteJid?.endsWith('@g.us')) return allIds(sock, [key.participant, key.participantAlt]);
   return allIds(sock, [key.participant || key.remoteJid, key.participantAlt || key.remoteJidAlt]);
+}
+
+// WhatsApp gives no way to look up someone's profile name; it comes with their messages
+export async function rememberOwnerName(sock, msg) {
+  if (!msg.pushName || !isOwner(await senderIds(sock, msg))) return;
+  const current = await loadSettings();
+  if (current.ownerName === msg.pushName) return;
+  current.ownerName = msg.pushName;
+  await saveSettings();
+}
+
+async function ownerCard(sock, chat) {
+  const jid = ownerJid();
+  if (!jid) return sock.sendMessage(chat, { text: 'مالك البوت ما محددش.' });
+  const botIsOwner = (await allIds(sock, [sock.user?.id, sock.user?.lid])).includes(jid);
+  const name = (await loadSettings()).ownerName || (botIsOwner && sock.user?.name) || 'ما معروفاش';
+  const caption = `👑 مالك البوت\nالسمية: ${name}\nالنمرة: ${ownerNumber()}`;
+  try {
+    const url = await sock.profilePictureUrl(jid, 'image', 10000);
+    const res = url && await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (res?.ok) return await sock.sendMessage(chat, { image: Buffer.from(await res.arrayBuffer()), caption });
+  } catch (err) {
+    console.log('Owner photo error:', err.message);
+  }
+  return sock.sendMessage(chat, { text: caption });
 }
 
 export const isOwner = ids => ids.includes(ownerJid());
@@ -100,10 +125,15 @@ export async function handlePermissions(sock, msg) {
   const body = (content?.conversation || content?.extendedTextMessage?.text || '').trim();
   const [first] = body.split(/\s+/);
   const command = first.toLowerCase();
-  if (command !== '.owner' && !OWNER_COMMANDS.includes(command)) return false;
+  if (command !== '.owner' && command !== '.المالك' && !OWNER_COMMANDS.includes(command)) return false;
 
   const chat = msg.key.remoteJid;
   const say = (text, mentions = []) => sock.sendMessage(chat, { text, mentions });
+
+  if (command === '.المالك') {
+    await ownerCard(sock, chat);
+    return true;
+  }
 
   if (command === '.owner') {
     const owner = ownerJid();

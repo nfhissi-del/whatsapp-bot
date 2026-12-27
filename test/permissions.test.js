@@ -121,14 +121,13 @@ test('.botlock leaves admin commands to the owner alone', async () => {
   assert.equal(calls.length, 1);
 });
 
-test('.ai is the owner\'s until .aiopen', async () => {
-  assert.equal(await send('2@lid', '.ai سلام'), '');
-  assert.equal(await send('99@lid', '.ai سلام', { fromMe: true }), '');
-  assert.equal(await send('1@lid', '.ai سلام'), 'AI answer');
-  await send('1@lid', '.aiopen');
+test('.ai is open to everyone until .aiclose', async () => {
   assert.equal(await send('4@lid', '.ai سلام'), 'AI answer');
   await send('1@lid', '.aiclose');
   assert.equal(await send('4@lid', '.ai سلام'), '');
+  assert.equal(await send('1@lid', '.ai سلام'), 'AI answer');
+  await send('1@lid', '.aiopen');
+  assert.equal(await send('4@lid', '.ai سلام'), 'AI answer');
 });
 
 test('without OWNER_NUMBER nobody is the owner', async () => {

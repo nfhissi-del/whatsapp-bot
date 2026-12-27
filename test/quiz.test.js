@@ -81,8 +81,9 @@ test('rounds of ten, timeouts, one winner per question, and scores until stopped
   const count = sent.length;
   await tick(ANSWER_MS * 5);
   assert.equal(sent.length, count);
+  // Two right answers at 100 each, on top of the starting 1000
   await showTotals('a');
-  assert.match(texts('a').at(-1), /@2: 2/);
+  assert.match(texts('a').at(-1), /@2 — 1200/);
   mock.timers.reset();
 });
 

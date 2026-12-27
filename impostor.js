@@ -3,6 +3,9 @@
 import { randomInt } from 'crypto';
 import { areJidsSameUser, normalizeMessageContent } from '@whiskeysockets/baileys';
 
+import { addPoints } from './points.js';
+
+const WIN_POINTS = 100;
 const MIN_PLAYERS = 2;
 // With two players a vote always ties, so the impostor guesses the word instead
 const GUESSES = 3;
@@ -26,7 +29,7 @@ const bare = word => word.trim().replace(/[\u064B-\u0652ـ]/g, '').replace(/[أ�
 
 export async function handleImpostor(sock, msg) {
   const group = msg.key.remoteJid;
-  if (!group?.endsWith('@g.us') || msg.key.fromMe) return;
+  if (!group || msg.key.fromMe) return;
 
   const content = normalizeMessageContent(msg.message);
   const body = (content?.conversation || content?.extendedTextMessage?.text || '').trim();
@@ -37,6 +40,12 @@ export async function handleImpostor(sock, msg) {
   const command = /^\.لعب[ةه][\s_]+(ال)?محتال$/.test(body)
     ? '.انشاء_لعبة'
     : body.split(/\s+/)[0].replace(/[أإآ]/g, 'ا');
+  if (!group.endsWith('@g.us')) {
+    if (['.انشاء_لعبة', '.انضم', '.ابدا', '.صوت', '.خمن', '.انهاء'].includes(command)) {
+      await sock.sendMessage(group, { text: 'هاد اللعبة خاصة بالمجموعات.' });
+    }
+    return;
+  }
   const sender = msg.key.participant;
   const game = games.get(group);
   const say = (text, mentions = []) => sock.sendMessage(group, { text, mentions });
@@ -114,7 +123,8 @@ export async function handleImpostor(sock, msg) {
     const result = right
       ? `🎉 ${tag(game.impostor)} لقا الكلمة وربح!`
       : `😈 سالاو المحاولات، ${tag(holder)} ربح!`;
-    return say(`${result}\n\nالكلمة: ${game.word}`, [game.impostor, holder]);
+    await addPoints(group, right ? game.impostor : holder, WIN_POINTS);
+    return say(`${result} +${WIN_POINTS} نقطة\n\nالكلمة: ${game.word}`, [game.impostor, holder]);
   }
 
   // .صوت
@@ -146,5 +156,7 @@ export async function handleImpostor(sock, msg) {
   const result = top[0] === game.impostor
     ? '🎉 لقيتو المحتال، ربحتو!'
     : `😈 غلطتو! ${tag(top[0])} ماشي هو. المحتال ربح.`;
-  return say(`${result}\n\nالمحتال: ${tag(game.impostor)}\nالكلمة: ${game.word}`, [top[0], game.impostor]);
+  const winners = top[0] === game.impostor ? game.players.filter(p => p !== game.impostor) : [game.impostor];
+  for (const winner of winners) await addPoints(group, winner, WIN_POINTS);
+  return say(`${result}\nكل رابح خدا ${WIN_POINTS} نقطة.\n\nالمحتال: ${tag(game.impostor)}\nالكلمة: ${game.word}`, [top[0], game.impostor]);
 }
