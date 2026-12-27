@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { isOwner, loadSettings, senderIds } from './permissions.js';
 import { answerQuiz, showTotals, startQuiz, stopQuiz } from './quiz.js';
 import { handlePrediction } from './prediction.js';
+import { handleSpin } from './spin.js';
 const MENU = `🤖 مرحبا بك في البوت!
 
 ping - اختبار البوت
@@ -20,6 +21,11 @@ rules - قوانين المجموعة
 .groupinfo - معلومات المجموعة
 .owner - مالك البوت
 .ai سؤالك - الذكاء الاصطناعي (إلا حلو المالك)
+
+🎮 الألعاب:
+.نقاطي - شحال عندك من نقطة
+.سبين <المبلغ> - دور العجلة وراهن بالنقاط
+.المتصدرين - أول 10 لاعبين
 
 للمالك وأدمن البوت (رد على العضو ولا منشنو):
 .kick / .ban - طرد
@@ -122,7 +128,8 @@ export async function handleCommand(sock, msg) {
   const args = body.slice(first.length).trim();
   const say = (text, mentions = []) => sock.sendMessage(from, { text, mentions });
   if (await handlePrediction(sock, msg, body, sender)) return;
-  if (command === 'menu' && !args) return say(MENU);
+  if (await handleSpin(sock, msg, body, sender)) return;
+  if ((command === 'menu' || command === '.menu') && !args) return say(MENU);
   if (command === 'ping' && !args) return say('Pong! 🏓 البوت خدام.');
   if (command === 'creator' && !args) return say('صُنع باستعمال Baileys ❤️');
   if ((command === 'rules' || command === '.rules') && !args) return say(RULES);
