@@ -11,7 +11,7 @@ import { handleModeration } from './moderation.js';
 
 const SESSION_DIR = './session';
 
-// WhatsApp limits how often a pairing code may be asked for; asking again at once keeps the limit up
+// WhatsApp limits how often a pairing code may be asked for, so an unused or refused one isn't replaced at once
 const PAIRING_WAIT_MS = 10 * 60_000;
 // The bot's own data, which outlives a WhatsApp login
 const DATA_FILES = ['spin-points.json', 'bot-settings.json', 'warnings.json', 'group-settings.json'];
@@ -47,16 +47,16 @@ async function startBot() {
   useSocket(sock);
 
   let pairingTimer;
-  let pairingFailed = false;
+  let codeRequested = false;
 
   if (!state.creds.registered) {
     pairingTimer = setTimeout(async () => {
+      codeRequested = true;
       try {
         const code = await sock.requestPairingCode(number);
         console.log('PAIRING CODE:', code);
       } catch (err) {
         console.log('Pairing error:', err.message);
-        pairingFailed = true;
       }
     }, 3000);
   }
@@ -77,8 +77,10 @@ async function startBot() {
       await clearSession();
     }
 
-    if (pairingFailed) console.log('Waiting 10 minutes before asking for a new pairing code');
-    setTimeout(() => startBot().catch(console.error), pairingFailed ? PAIRING_WAIT_MS : 3000);
+    // restartRequired means the code was accepted
+    const wait = codeRequested && reason !== DisconnectReason.restartRequired;
+    if (wait) console.log('Waiting 10 minutes before asking for a new pairing code');
+    setTimeout(() => startBot().catch(console.error), wait ? PAIRING_WAIT_MS : 3000);
   });
 
   sock.ev.on('group-participants.update', update => {
