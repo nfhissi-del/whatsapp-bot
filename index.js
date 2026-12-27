@@ -15,9 +15,10 @@ const SESSION_DIR = './session';
 const WELCOME_TEXT = '👋 أهلاً بك في مجموعة نبيل!';
 
 // Empties the folder instead of removing it, so it can be a mounted volume.
+// Spin points outlive the login.
 async function clearSession() {
   const files = await readdir(SESSION_DIR);
-  await Promise.all(files.map(f => rm(`${SESSION_DIR}/${f}`, { recursive: true, force: true })));
+  await Promise.all(files.filter(f => f !== 'spin-points.json').map(f => rm(`${SESSION_DIR}/${f}`, { recursive: true, force: true })));
 }
 
 async function startBot() {
