@@ -1,20 +1,20 @@
 
-import makeWASocket, { areJidsSameUser, DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
+import makeWASocket, { DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
 import { readdir, rm } from 'fs/promises';
 
 import { handleImpostor } from './impostor.js';
-import { welcomeSticker } from './avatar.js';
+import { handleParticipants } from './group-events.js';
 import { handleCommand } from './commands.js';
 import { handlePermissions, ownerNumber, rememberOwnerName } from './permissions.js';
 import { useSocket } from './quiz.js';
-import { handleModeration, removedByCommand } from './moderation.js';
+import { handleModeration } from './moderation.js';
 
 const SESSION_DIR = './session';
 
 // WhatsApp limits how often a pairing code may be asked for; asking again at once keeps the limit up
 const PAIRING_WAIT_MS = 10 * 60_000;
 // The bot's own data, which outlives a WhatsApp login
-const DATA_FILES = ['spin-points.json', 'bot-settings.json', 'warnings.json'];
+const DATA_FILES = ['spin-points.json', 'bot-settings.json', 'warnings.json', 'group-settings.json'];
 
 // Empties the folder instead of removing it, so it can be a mounted volume.
 async function clearSession() {
@@ -81,38 +81,9 @@ async function startBot() {
     setTimeout(() => startBot().catch(console.error), pairingFailed ? PAIRING_WAIT_MS : 3000);
   });
 
-  sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
-    if (action !== 'add' && action !== 'remove') return;
-
+  sock.ev.on('group-participants.update', update => {
     try {
-      const { subject } = await sock.groupMetadata(id);
-      for (const member of participants) {
-        // The bot itself joining or leaving needs no greeting
-        if (areJidsSameUser(member.id, sock.user?.id) ||
-            areJidsSameUser(member.id, sock.user?.lid)) continue;
-
-        if (action === 'remove') {
-          // Someone removed by .kick or .ban is not wished farewell
-          if (removedByCommand.delete(member.id)) continue;
-
-          await sock.sendMessage(id, {
-            text: `👋 بالسلامة @${member.id.split('@')[0]}، غادي نتوحشوك!`,
-            mentions: [member.id]
-          });
-          console.log('Goodbye sent');
-          continue;
-        }
-
-        await sock.sendMessage(id, { text: `👋 أهلاً بك في مجموعة ${subject}!` });
-        console.log('Welcome sent');
-
-        // The text is already out, so a failed sticker costs nothing else
-        try {
-          await sock.sendMessage(id, { sticker: await welcomeSticker(sock, member), isAnimated: true });
-        } catch (err) {
-          console.log('Sticker error:', err.message);
-        }
-      }
+      handleParticipants(sock, update);
     } catch (err) {
       console.log('Welcome error:', err.message);
     }
