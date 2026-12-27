@@ -6,7 +6,11 @@ import { normalizeMessageContent } from '@whiskeysockets/baileys';
 
 const SETTINGS_FILE = './session/bot-settings.json';
 
-export const ownerNumber = () => (process.env.OWNER_NUMBER || '').replace(/\D/g, '');
+// Digits only, with the country code: 06... is a Moroccan number written the local way
+export const intlNumber = text => (text || '').replace(/\D/g, '')
+  .replace(/^00/, '').replace(/^0(?=[67]\d{8}$)/, '212');
+
+export const ownerNumber = () => intlNumber(process.env.OWNER_NUMBER);
 export const ownerJid = () => ownerNumber() ? `${ownerNumber()}@s.whatsapp.net` : null;
 
 let settings;
@@ -79,8 +83,8 @@ async function targetIds(sock, msg, content, args) {
   const context = content.extendedTextMessage?.contextInfo;
   let jid = context?.mentionedJid?.[0] || context?.participant;
   if (!jid) {
-    // 06... is a Moroccan number written the local way
-    const number = args.replace(/[\s()+-]/g, '').replace(/^00/, '').replace(/^0(?=[67]\d{8}$)/, '212');
+    const typed = args.replace(/[\s()+-]/g, '');
+    const number = /^\d+$/.test(typed) ? intlNumber(typed) : '';
     if (!/^\d{8,15}$/.test(number)) return null;
     jid = `${number}@s.whatsapp.net`;
   }
