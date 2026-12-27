@@ -5,7 +5,7 @@ import { readdir, rm } from 'fs/promises';
 import { handleImpostor } from './impostor.js';
 import { welcomeSticker } from './avatar.js';
 import { handleCommand } from './commands.js';
-import { handlePermissions, ownerNumber } from './permissions.js';
+import { handlePermissions, intlNumber, ownerNumber } from './permissions.js';
 import { useSocket } from './quiz.js';
 import { GROUP_NAME, handleModeration, removedByCommand } from './moderation.js';
 
@@ -14,14 +14,17 @@ const SESSION_DIR = './session';
 // Members are welcomed and seen off only in groups whose name contains this
 const WELCOME_TEXT = '👋 أهلاً بك في مجموعة نبيل!';
 
-// Empties the folder instead of removing it, so it can be a mounted volume.
+// The bot's own data shares the folder with the WhatsApp login, and outlives it
+const BOT_DATA = ['bot-settings.json', 'warnings.json', 'quiz-scores.json', 'prediction-scores.json'];
+
+// Removes the login. Empties the folder instead of removing it, so it can be a mounted volume.
 async function clearSession() {
-  const files = await readdir(SESSION_DIR);
+  const files = (await readdir(SESSION_DIR)).filter(f => !BOT_DATA.includes(f));
   await Promise.all(files.map(f => rm(`${SESSION_DIR}/${f}`, { recursive: true, force: true })));
 }
 
 async function startBot() {
-  const number = (process.env.PHONE_NUMBER || '').replace(/\D/g, '');
+  const number = intlNumber(process.env.PHONE_NUMBER);
 
   if (!/^212[67]\d{8}$/.test(number)) {
     console.log('Set a valid Moroccan number in PHONE_NUMBER');

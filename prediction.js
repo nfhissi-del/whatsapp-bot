@@ -1,5 +1,22 @@
+import { readFile, writeFile } from 'fs/promises';
+
+// Points are saved; open rounds live in memory, so a restart ends them
+const SCORES_FILE = './session/prediction-scores.json';
+
 const rounds = new Map();
-const scores = new Map();
+let scores;
+
+async function loadScores() {
+  if (!scores) {
+    try {
+      scores = JSON.parse(await readFile(SCORES_FILE, 'utf8'));
+    } catch (err) {
+      if (err.code !== 'ENOENT') console.log('Prediction scores file error:', err.message);
+      scores = {};
+    }
+  }
+  return scores;
+}
 
 export async function handlePrediction(sock, msg, body, sender) {
   const chat = msg.key.remoteJid;
@@ -52,20 +69,25 @@ export async function handlePrediction(sock, msg, body, sender) {
     else if (!['1', '2'].includes(args)) await say('كتب .توقعسالي 1 أو .توقعسالي 2');
     else {
       rounds.delete(chat);
-      const board = scores.get(chat) ?? new Map();
-      scores.set(chat, board);
+      const all = await loadScores();
+      const board = all[chat] ??= {};
       let winners = 0;
       for (const [player, pick] of round.picks) {
         if (pick !== args) continue;
-        board.set(player, (board.get(player) ?? 0) + 10);
+        board[player] = (board[player] ?? 0) + 10;
         winners++;
+      }
+      try {
+        await writeFile(SCORES_FILE, JSON.stringify(all));
+      } catch (err) {
+        console.log('Prediction scores file error:', err.message);
       }
       await say(`🏆 الجواب الصحيح: ${args === '1' ? round.a : round.b}\nعدد اللي صابو: ${winners}\nكل واحد ربح 10 نقط.`);
     }
     return true;
   }
 
-  const board = [...(scores.get(chat) ?? new Map())]
+  const board = Object.entries((await loadScores())[chat] ?? {})
     .sort((a, b) => b[1] - a[1]);
   if (!board.length) await say('ما كايناش نقاط دابا.');
   else {
