@@ -4,7 +4,7 @@ import sharp from 'sharp';
 
 import { isOwner, loadSettings, senderIds } from './permissions.js';
 import { answerQuiz, showTotals, startQuiz, stopQuiz } from './quiz.js';
-
+import { handlePrediction } from './prediction.js';
 const MENU = `🤖 مرحبا بك في البوت!
 
 ping - اختبار البوت
@@ -121,7 +121,7 @@ export async function handleCommand(sock, msg) {
   const command = first.toLowerCase();
   const args = body.slice(first.length).trim();
   const say = (text, mentions = []) => sock.sendMessage(from, { text, mentions });
-
+  if (await handlePrediction(sock, msg, body, sender)) return;
   if (command === 'menu' && !args) return say(MENU);
   if (command === 'ping' && !args) return say('Pong! 🏓 البوت خدام.');
   if (command === 'creator' && !args) return say('صُنع باستعمال Baileys ❤️');
