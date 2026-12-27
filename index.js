@@ -5,20 +5,21 @@ import { readdir, rm } from 'fs/promises';
 import { handleImpostor } from './impostor.js';
 import { welcomeSticker } from './avatar.js';
 import { handleCommand } from './commands.js';
-import { handlePermissions, ownerNumber } from './permissions.js';
+import { handlePermissions, ownerNumber, rememberOwnerName } from './permissions.js';
 import { useSocket } from './quiz.js';
-import { GROUP_NAME, handleModeration, removedByCommand } from './moderation.js';
+import { handleModeration, removedByCommand } from './moderation.js';
 
 const SESSION_DIR = './session';
 
-// Members are welcomed and seen off only in groups whose name contains this
-const WELCOME_TEXT = '👋 أهلاً بك في مجموعة نبيل!';
+// WhatsApp limits how often a pairing code may be asked for; asking again at once keeps the limit up
+const PAIRING_WAIT_MS = 10 * 60_000;
+// The bot's own data, which outlives a WhatsApp login
+const DATA_FILES = ['spin-points.json', 'bot-settings.json', 'warnings.json'];
 
 // Empties the folder instead of removing it, so it can be a mounted volume.
-// Spin points outlive the login.
 async function clearSession() {
   const files = await readdir(SESSION_DIR);
-  await Promise.all(files.filter(f => f !== 'spin-points.json').map(f => rm(`${SESSION_DIR}/${f}`, { recursive: true, force: true })));
+  await Promise.all(files.filter(f => !DATA_FILES.includes(f)).map(f => rm(`${SESSION_DIR}/${f}`, { recursive: true, force: true })));
 }
 
 async function startBot() {
@@ -46,6 +47,7 @@ async function startBot() {
   useSocket(sock);
 
   let pairingTimer;
+  let pairingFailed = false;
 
   if (!state.creds.registered) {
     pairingTimer = setTimeout(async () => {
@@ -54,6 +56,7 @@ async function startBot() {
         console.log('PAIRING CODE:', code);
       } catch (err) {
         console.log('Pairing error:', err.message);
+        pairingFailed = true;
       }
     }, 3000);
   }
@@ -74,7 +77,8 @@ async function startBot() {
       await clearSession();
     }
 
-    setTimeout(() => startBot().catch(console.error), 3000);
+    if (pairingFailed) console.log('Waiting 10 minutes before asking for a new pairing code');
+    setTimeout(() => startBot().catch(console.error), pairingFailed ? PAIRING_WAIT_MS : 3000);
   });
 
   sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
@@ -82,8 +86,6 @@ async function startBot() {
 
     try {
       const { subject } = await sock.groupMetadata(id);
-      if (!subject.includes(GROUP_NAME)) return;
-
       for (const member of participants) {
         // The bot itself joining or leaving needs no greeting
         if (areJidsSameUser(member.id, sock.user?.id) ||
@@ -101,7 +103,7 @@ async function startBot() {
           continue;
         }
 
-        await sock.sendMessage(id, { text: WELCOME_TEXT });
+        await sock.sendMessage(id, { text: `👋 أهلاً بك في مجموعة ${subject}!` });
         console.log('Welcome sent');
 
         // The text is already out, so a failed sticker costs nothing else
@@ -122,6 +124,8 @@ async function startBot() {
     for (const msg of messages) {
       if (!msg.message) continue;
       try {
+        // Its own catch: failing to save a name must not cost the command
+        await rememberOwnerName(sock, msg).catch(err => console.log('Owner name error:', err.message));
         if (await handlePermissions(sock, msg)) continue;
         if (await handleModeration(sock, msg)) continue;
         await handleImpostor(sock, msg);
@@ -134,5 +138,8 @@ async function startBot() {
 }
 
 if (!ownerNumber()) console.log('OWNER_NUMBER is not set: owner commands are off');
+
+// A failure nobody caught is logged; it must not take the bot down
+process.on('unhandledRejection', err => console.log('Unhandled error:', err?.message || err));
 
 startBot().catch(console.error);

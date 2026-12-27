@@ -1,19 +1,17 @@
 // .quiz: endless rounds of timed questions. Every chat has its own game.
 import { randomInt } from 'crypto';
-import { readFile, writeFile } from 'fs/promises';
 
+import { addPoints, showLeaderboard } from './points.js';
 import { QUESTIONS } from './questions.js';
 
 export const ROUND_SIZE = 10;
 export const ANSWER_MS = 10_000;
 const RETRY_MS = 5_000;
-// All-time points, shown by .score. A game's own points live with the game
-const SCORES_FILE = './session/quiz-scores.json';
+export const QUIZ_POINTS = 100;
 
 const games = new Map();
 const decks = new Map(); // per chat, so a new game doesn't start with the same questions
 let sock;
-let totals;
 
 // The socket is replaced on every reconnect, and running games must use the new one
 export const useSocket = socket => { sock = socket; };
@@ -62,35 +60,9 @@ function ranking(scores) {
   };
 }
 
-async function loadTotals() {
-  if (!totals) {
-    try {
-      totals = JSON.parse(await readFile(SCORES_FILE, 'utf8'));
-    } catch (err) {
-      if (err.code !== 'ENOENT') console.log('Scores file error:', err.message);
-      totals = {};
-    }
-  }
-  return totals;
-}
-
-async function addTotal(chat, player) {
-  const all = await loadTotals();
-  all[chat] ??= {};
-  all[chat][player] = (all[chat][player] || 0) + 1;
-  try {
-    await writeFile(SCORES_FILE, JSON.stringify(all));
-  } catch (err) {
-    console.log('Scores file error:', err.message);
-  }
-}
-
-export async function showTotals(chat) {
-  const scores = (await loadTotals())[chat];
-  if (!scores) return say(chat, 'ما كايناش نقاط. بدا بـ .quiz');
-  const { text, mentions } = ranking(scores);
-  return say(chat, `🏆 النقاط العامة\n\n${text}`, mentions);
-}
+// .score is the same balance as .المتصدرين
+export const showTotals = chat => showLeaderboard(chat, (text, mentions) => say(chat, text, mentions))
+  .catch(err => console.log('Scores error:', err.message));
 
 const running = (chat, game) => games.get(chat) === game;
 
@@ -162,6 +134,8 @@ export async function stopQuiz(chat) {
 }
 
 // One try per player for each question; the first right answer takes the point
+export const quizOpen = chat => Boolean(games.get(chat)?.open);
+
 export async function answerQuiz(chat, player, answer) {
   const game = games.get(chat);
   const question = game?.open;
@@ -171,6 +145,7 @@ export async function answerQuiz(chat, player, answer) {
 
   close(game);
   const points = game.scores[player] = (game.scores[player] || 0) + 1;
-  await addTotal(chat, player);
-  await advance(chat, game, `✅ صحيح ${tag(player)}! عندك ${points} نقطة.`, [player]);
+  const balance = await addPoints(chat, player, QUIZ_POINTS);
+  const saved = balance === null ? '' : ` +${QUIZ_POINTS} نقطة، رصيدك: ${balance}.`;
+  await advance(chat, game, `✅ صحيح ${tag(player)}! عندك ${points} فهاد المسابقة.${saved}`, [player]);
 }

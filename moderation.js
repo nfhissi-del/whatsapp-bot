@@ -1,11 +1,10 @@
-// Group administration and protection, only in groups whose name contains نبيل
+// Group administration and protection, in every group the bot is in
 import { readFile, writeFile } from 'fs/promises';
 import { areJidsSameUser, normalizeMessageContent } from '@whiskeysockets/baileys';
 
 import { allIds, isOwner, loadSettings, ownerJid, roleOf, senderIds } from './permissions.js';
 import { isInsult } from './profanity.js';
 
-export const GROUP_NAME = 'نبيل';
 // From this many warnings on, the admins are asked to decide on a punishment
 const SUGGEST_AT = 3;
 const WARNINGS_FILE = './session/warnings.json';
@@ -69,8 +68,6 @@ async function warn(sock, group, target, participants, reason) {
 // Returns true when the message needs no other handling
 export async function handleModeration(sock, msg) {
   const group = msg.key.remoteJid;
-  if (!group?.endsWith('@g.us')) return false;
-
   const content = normalizeMessageContent(msg.message);
   const body = (content?.conversation || content?.extendedTextMessage?.text ||
     content?.imageMessage?.caption || content?.videoMessage?.caption || '').trim();
@@ -80,10 +77,14 @@ export async function handleModeration(sock, msg) {
   const isCommand = ADMIN_COMMANDS.includes(command) || OPEN_COMMANDS.includes(command);
   // fromMe is the bot's own number, which is never warned
   const insult = !msg.key.fromMe && isInsult(body);
+  if (!group?.endsWith('@g.us')) {
+    if (!isCommand) return false;
+    await sock.sendMessage(group, { text: 'هاد الأمر خاص بالمجموعات.' });
+    return true;
+  }
   if (!isCommand && !insult) return false;
 
   const meta = await sock.groupMetadata(group);
-  if (!meta.subject.includes(GROUP_NAME)) return false;
 
   const { participants } = meta;
   const admins = participants.filter(isAdmin);

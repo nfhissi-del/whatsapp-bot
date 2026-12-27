@@ -1,9 +1,10 @@
 // لعبة Spin: .نقاطي و .سبين و .المتصدرين. Every chat has its own points and leaderboard.
 import { randomInt } from 'crypto';
-import { readFile, rename, writeFile } from 'fs/promises';
 
-export const POINTS_FILE = './session/spin-points.json';
-export const START_POINTS = 1000;
+import { START_POINTS, getPoints, loadPoints, savePoints, showLeaderboard } from './points.js';
+
+export { POINTS_FILE } from './points.js';
+export { START_POINTS };
 export const MIN_BET = 10;
 export const COOLDOWN_MS = 10_000;
 
@@ -35,41 +36,7 @@ const HELP = `🎰 لعبة Spin
 شحال عندك: .نقاطي`;
 
 const lastSpin = new Map();
-let loading;
-let saving = Promise.resolve();
-
-// { chat: { player: points } }. A damaged file is an error, never a fresh start over everyone's points
-function loadPoints() {
-  loading ??= readFile(POINTS_FILE, 'utf8')
-    .then(JSON.parse)
-    .catch(err => {
-      if (err.code === 'ENOENT') return {};
-      loading = undefined;
-      throw err;
-    });
-  return loading;
-}
-
-// One write at a time, written aside first so a restart can't leave half a file
-function savePoints(all) {
-  saving = saving.then(async () => {
-    await writeFile(`${POINTS_FILE}.tmp`, JSON.stringify(all));
-    await rename(`${POINTS_FILE}.tmp`, POINTS_FILE);
-  }).catch(err => console.log('Spin save error:', err.message));
-  return saving;
-}
-
 const tag = jid => `@${jid.split('@')[0]}`;
-
-async function points(chat, player) {
-  const all = await loadPoints();
-  all[chat] ??= {};
-  if (all[chat][player] === undefined) {
-    all[chat][player] = START_POINTS;
-    await savePoints(all);
-  }
-  return all[chat][player];
-}
 
 async function spin(chat, player, args, say) {
   if (!args) return say(HELP);
@@ -77,7 +44,7 @@ async function spin(chat, player, args, say) {
   const bet = Number(args);
   if (bet < MIN_BET) return say(`❌ أقل رهان هو ${MIN_BET} نقاط.`);
 
-  await points(chat, player);
+  await getPoints(chat, player);
   const all = await loadPoints();
 
   // No await from here to the new balance: two quick messages can't spend the same points
@@ -100,16 +67,6 @@ async function spin(chat, player, args, say) {
   return say(`🎰 كتدور العجلة...\n\n${label}\n${tag(player)} ${outcome}.\n💰 رصيدك الجديد: ${newBalance} نقطة`, [player]);
 }
 
-async function leaderboard(chat, say) {
-  const top = Object.entries((await loadPoints())[chat] ?? {})
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10);
-  if (!top.length) return say('مازال ما لعب حتى واحد. بدا بـ .سبين 100');
-  const medals = ['👑', '🥈', '🥉'];
-  const lines = top.map(([jid, n], i) => `${medals[i] ? `${medals[i]} ` : ''}${i + 1}. ${tag(jid)} — ${n} نقطة`);
-  return say(`🏆 المتصدرين\n\n${lines.join('\n')}`, top.map(([jid]) => jid));
-}
-
 // Returns true when the message was one of the Spin commands. Never throws
 export async function handleSpin(sock, msg, body, sender) {
   const [first] = body.split(/\s+/);
@@ -120,8 +77,8 @@ export async function handleSpin(sock, msg, body, sender) {
   const say = (text, mentions = []) => sock.sendMessage(chat, { text, mentions });
   try {
     if (first === '.سبين') await spin(chat, sender, args, say);
-    else if (first === '.المتصدرين') await leaderboard(chat, say);
-    else await say(`💰 ${tag(sender)} عندك ${await points(chat, sender)} نقطة.`, [sender]);
+    else if (first === '.المتصدرين') await showLeaderboard(chat, say);
+    else await say(`💰 ${tag(sender)} عندك ${await getPoints(chat, sender)} نقطة.`, [sender]);
   } catch (err) {
     console.log('Spin error:', err.message);
     await say('وقع مشكل فاللعبة، عاود من بعد.').catch(e => console.log('Spin send error:', e.message));

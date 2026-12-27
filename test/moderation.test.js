@@ -77,10 +77,10 @@ test('insults warn a member and the third one asks the admins, without kicking',
   assert.match((await send('5@lid', '.warnings')).text, /ما كاين/);
 });
 
-test('admins, the owner and other groups are not warned', async () => {
+test('admins and the owner are not warned, in any group', async () => {
   assert.equal((await fake()('1@lid', 'يا حمار')).text, '');
   assert.equal((await fake()('99@lid', 'يا حمار', null, true)).text, '');
-  assert.equal((await fake({ subject: 'أصحاب' })('2@lid', 'يا حمار')).text, '');
+  assert.match((await fake({ subject: 'أصحاب' })('2@lid', 'يا حمار')).text, /عدد الإنذارات/);
 });
 
 test('members and group admins cannot use admin commands', async () => {
