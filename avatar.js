@@ -16,8 +16,9 @@ const placeholder = () => sharp(svg(`
   <circle cx="${center}" cy="200" r="90" fill="#d1d7db"/>
   <ellipse cx="${center}" cy="440" rx="170" ry="130" fill="#d1d7db"/>`)).png().toBuffer();
 
-// Members can be listed by a private id (LID), so try their phone id too
-async function profilePhoto(sock, member) {
+// Members can be listed by a private id (LID), so try their phone id too.
+// null when they have no photo, or hide it from the bot
+export async function photoOf(sock, member) {
   for (const jid of [member.id, member.phoneNumber].filter(Boolean)) {
     try {
       const url = await sock.profilePictureUrl(jid, 'image', 10000);
@@ -28,7 +29,7 @@ async function profilePhoto(sock, member) {
       // no photo we are allowed to see
     }
   }
-  return placeholder();
+  return null;
 }
 
 async function animate(photo) {
@@ -67,6 +68,6 @@ async function animate(photo) {
   return sticker;
 }
 
-export async function welcomeSticker(sock, member) {
-  return animate(await profilePhoto(sock, member));
+export async function stickerFrom(photo) {
+  return animate(photo || await placeholder());
 }

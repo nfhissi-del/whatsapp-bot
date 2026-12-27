@@ -5,6 +5,8 @@ import sharp from 'sharp';
 import { handleChat } from './chat.js';
 import { answerEmoji, startEmoji } from './emoji.js';
 import { geminiReply } from './gemini.js';
+import { handleGroupSettings } from './group-events.js';
+import { sendImages, sendSong } from './media.js';
 import { isOwner, loadSettings, senderIds } from './permissions.js';
 import { answerQuiz, quizOpen, showTotals, startQuiz, stopQuiz } from './quiz.js';
 import { handlePrediction } from './prediction.js';
@@ -25,6 +27,8 @@ rules - قوانين المجموعة
 .owner - مالك البوت
 .ai سؤالك - الذكاء الاصطناعي
 .المالك - معلومات مالك البوت
+.اغنية <سمية الأغنية> - قلب على أغنية
+.صورة <شنو بغيتي> - قلب على صور
 
 💬 هضر معايا: طاغيني ولا رد على رسالتي، وفالخاص كتب نيشان.
 
@@ -41,6 +45,10 @@ rules - قوانين المجموعة
 .unwarn - مسح الإنذارات
 .delete - مسح رسالة
 .mute / .unmute - سد وحل المجموعة
+
+لأدمين المجموعة:
+.ترحيب تشغيل / إيقاف
+.وداع تشغيل / إيقاف
 
 للمالك فقط:
 .addadmin / .removeadmin - أدمن البوت
@@ -110,6 +118,10 @@ export async function handleCommand(sock, msg) {
   if (command === '.quiz' && !args) return startQuiz(from);
   if (command === '.quizstop' && !args) return stopQuiz(from);
   if (command === '.score' && !args) return showTotals(from);
+  if (await handleGroupSettings(sock, msg, command, args, say)) return;
+  const plain = command.replace(/[أإآ]/g, 'ا').replace(/ه$/, 'ة');
+  if (plain === '.اغنية') return sendSong(sock, from, args, say);
+  if (plain === '.صورة') return sendImages(sock, from, args, say);
   if (command.replace(/[أإآ]/g, 'ا') === '.ايموجي' && !args) return startEmoji(from, say);
   if (/^[1-4]$/.test(body) && quizOpen(from)) return answerQuiz(from, sender, body);
   const bare = ['menu', 'ping', 'creator', 'rules'].includes(command) && !args;

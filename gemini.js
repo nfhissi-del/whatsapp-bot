@@ -35,6 +35,17 @@ async function ask(input, instruction) {
 // A wrong key or request fails the same way every time; these may not
 const temporary = err => !err.status || err.status === 429 || err.status >= 500;
 
+// For the bot's own use, where an apology would be mistaken for an answer: null on failure
+export async function geminiText(input, instruction) {
+  if (!process.env.GEMINI_API_KEY) return null;
+  try {
+    return await ask(input, instruction);
+  } catch (err) {
+    console.log('AI error:', err.message);
+    return null;
+  }
+}
+
 // Never throws: the reply is either the answer or what went wrong
 export async function geminiReply(input, instruction) {
   if (!process.env.GEMINI_API_KEY) {
