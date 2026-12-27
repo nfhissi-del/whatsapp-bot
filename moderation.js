@@ -12,9 +12,6 @@ const WARNINGS_FILE = './session/warnings.json';
 const ADMIN_COMMANDS = ['.ban', '.kick', '.warn', '.unwarn', '.warnings', '.mute', '.unmute', '.delete'];
 const OPEN_COMMANDS = ['.groupadmins', '.groupinfo'];
 
-// Members removed by a command, so they get no friendly goodbye
-export const removedByCommand = new Set();
-
 let warnings;
 async function loadWarnings() {
   if (!warnings) {
@@ -200,10 +197,8 @@ export async function handleModeration(sock, msg) {
   }
 
   // .ban and .kick
-  for (const id of idsOf(target)) removedByCommand.add(id);
   const [result] = await sock.groupParticipantsUpdate(group, [target.id], 'remove');
   if (result?.status !== '200') {
-    for (const id of idsOf(target)) removedByCommand.delete(id);
     await say('ما قدرتش نطرد هاد العضو.');
     return true;
   }

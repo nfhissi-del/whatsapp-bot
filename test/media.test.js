@@ -23,7 +23,6 @@ globalThis.fetch = async url => {
 
 const { BATCH, handleParticipants } = await import('../group-events.js');
 const { handleCommand } = await import('../commands.js');
-const { removedByCommand } = await import('../moderation.js');
 BATCH.ms = 20;
 
 before(async () => {
@@ -70,12 +69,23 @@ test('many joins at once get one message', async () => {
   assert.match(sent[0].text, /@5 @6 @7/);
 });
 
-test('leaving and being removed read differently, and .kick is not repeated', async () => {
+test('leaving and being removed read differently, the bot itself gets neither', async () => {
   assert.match(await event('remove', ['5@lid'], '5@lid'), /@5 خرج من المجموعة/);
   assert.match(await event('remove', ['5@lid']), /🚪 @5 تحيد/);
-  removedByCommand.add('5@lid');
-  assert.equal(await event('remove', ['5@lid']), '');
+  // .kick and .ban remove through the bot, which makes it the author
+  assert.match(await event('remove', ['5@lid'], '99@lid'), /🚪 @5 تحيد/);
   assert.equal(await event('remove', ['99@lid']), '');
+});
+
+test('a group the bot has never seen gets both messages with no command', async () => {
+  photo = 'https://pic.test/1';
+  assert.match(await event('add', ['5@lid'], 'a@lid', 'new@g.us'), /@5[\s\S]*الدرب[\s\S]*رقم: 3/);
+  assert.ok(sent[0].image);
+  assert.deepEqual(sent[0].mentions, ['5@lid']);
+  assert.match(await event('remove', ['5@lid'], '5@lid', 'new@g.us'), /@5 خرج/);
+  assert.ok(sent[0].image);
+  assert.deepEqual(sent[0].mentions, ['5@lid']);
+  photo = null;
 });
 
 test('admins switch each message off per group', async () => {

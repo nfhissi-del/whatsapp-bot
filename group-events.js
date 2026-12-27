@@ -3,12 +3,11 @@ import { readFile, rename, writeFile } from 'fs/promises';
 import { areJidsSameUser } from '@whiskeysockets/baileys';
 
 import { photoOf, stickerFrom } from './avatar.js';
-import { removedByCommand } from './moderation.js';
 import { allIds, loadSettings, roleOf, senderIds } from './permissions.js';
 
 const FILE = './session/group-settings.json';
 // Joins and departures this close together are answered with one message
-export const BATCH = { ms: 4000 };
+export const BATCH = { ms: 1500 };
 const MAX_TAGS = 20;
 
 let settings;
@@ -119,8 +118,6 @@ export function handleParticipants(sock, { id: group, participants, action, auth
     return;
   }
   for (const member of others) {
-    // .kick and .ban have already said so
-    if (removedByCommand.delete(member.id)) continue;
     const left = [author, authorPn].some(a => a && idsOf(member).some(id => areJidsSameUser(a, id)));
     queue(sock, group, left || !author ? 'left' : 'removed', [member]);
   }

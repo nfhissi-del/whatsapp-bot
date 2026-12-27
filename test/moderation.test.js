@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { handleModeration, removedByCommand } from '../moderation.js';
+import { handleModeration } from '../moderation.js';
 import { isInsult } from '../profanity.js';
 
 // Warnings are written under ./session, so work in an empty folder
@@ -99,7 +99,6 @@ test('kick and ban remove a member but never an admin or the owner', async () =>
   for (const command of ['.kick', '.ban']) {
     const result = await send('5@lid', command, { participant: '3@lid', stanzaId: 'x' });
     assert.deepEqual(result.calls, [[GROUP, ['3@lid'], 'remove']]);
-    assert.ok(removedByCommand.delete('3@lid'));
   }
   for (const target of ['1@lid', '4@lid', '5@lid', BOT]) {
     assert.deepEqual((await send('5@lid', '.kick', at(target))).calls, []);
@@ -119,7 +118,6 @@ test('the owner may act on group admins and bot admins, never on himself or the 
   const send = fake();
   for (const target of ['1@lid', '5@lid']) {
     assert.equal((await send('4@lid', '.kick', at(target))).calls.length, 1, target);
-    removedByCommand.clear();
   }
   for (const target of ['4@lid', BOT]) {
     assert.deepEqual((await send('4@lid', '.kick', at(target))).calls, []);
