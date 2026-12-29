@@ -4,6 +4,7 @@ import { areJidsSameUser } from '@whiskeysockets/baileys';
 
 import { geminiReply } from './gemini.js';
 import { isOwner, loadSettings, senderIds } from './permissions.js';
+import { sendSpoken, wantsVoice } from './voice.js';
 
 const HISTORY = 12;
 const MAX_WAITING = 3; // per chat, so a flood of mentions doesn't become a flood of replies
@@ -51,7 +52,8 @@ export function handleChat(sock, msg, content, body) {
     remember(chat, name, quoted ? `(ردا على: "${quoted.slice(0, 300)}") ${text}` : text);
     const answer = await geminiReply(histories.get(chat).join('\n'), INSTRUCTION);
     remember(chat, 'البوت', answer);
-    await sock.sendMessage(chat, { text: answer }, group ? { quoted: msg } : undefined);
+    if (!group && await wantsVoice(chat)) await sendSpoken(sock, chat, answer);
+    else await sock.sendMessage(chat, { text: answer }, group ? { quoted: msg } : undefined);
   }).catch(err => console.log('Chat error:', err.message))
     .finally(() => { queue.waiting--; });
 }

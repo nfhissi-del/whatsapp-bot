@@ -40,6 +40,9 @@ export async function handleImpostor(sock, msg) {
   const command = /^\.لعب[ةه][\s_]+(ال)?محتال$/.test(body)
     ? '.انشاء_لعبة'
     : body.split(/\s+/)[0].replace(/[أإآ]/g, 'ا');
+  // ".صوت @player" is a vote; ".صوت سؤال" asks the voice assistant
+  const mentions = content?.extendedTextMessage?.contextInfo?.mentionedJid;
+  if (command === '.صوت' && !mentions?.length && body.split(/\s+/).length > 1) return;
   if (!group.endsWith('@g.us')) {
     if (['.انشاء_لعبة', '.انضم', '.ابدا', '.صوت', '.خمن', '.انهاء'].includes(command)) {
       await sock.sendMessage(group, { text: 'هاد اللعبة خاصة بالمجموعات.' });

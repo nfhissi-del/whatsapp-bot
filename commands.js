@@ -4,6 +4,7 @@ import sharp from 'sharp';
 
 import { handleChat } from './chat.js';
 import { answerEmoji, startEmoji } from './emoji.js';
+import { handleFeature } from './features.js';
 import { geminiReply } from './gemini.js';
 import { handleGroupSettings } from './group-events.js';
 import { sendImages, sendSong } from './media.js';
@@ -13,31 +14,55 @@ import { handlePrediction } from './prediction.js';
 import { handleSpin } from './spin.js';
 const MENU = `🤖 مرحبا بك في البوت!
 
+🧰 *أدوات*
 ping - اختبار البوت
-creator - معلومات البوت
-rules - قوانين المجموعة
-.vote السؤال | اقتراح | اقتراح - تصويت
-.quiz - مسابقة بجولات بلا حدود
-.quizstop - توقيف المسابقة
-.score - المتصدرين
 .sticker - حول صورة لستيكر
-.لعبة محتال - لعبة المحتال
-.groupadmins - مشرفين المجموعة
-.groupinfo - معلومات المجموعة
-.owner - مالك البوت
+.ملصق - صورة ولا فيديو قصير لملصق
+.ملصقنص <النص> - ملصق فيه النص
+.حمل <رابط> - فيديو TikTok / Instagram / Shorts
+.حملصوت <رابط> - غير الصوت
 .ai سؤالك - الذكاء الاصطناعي
-.المالك - معلومات مالك البوت
+.صوت سؤالك - جواب بالصوت
+.صوت تشغيل / إيقاف - أجوبة صوتية فالخاص
+.ترجمة <النص> - ترجمة (فرنسية / إنجليزية / عربية)
+.translate - رد على رسالة باش تترجمها (للمالك)
 .اغنية <سمية الأغنية> - قلب على أغنية
 .صورة <شنو بغيتي> - قلب على صور
-
 💬 هضر معايا: طاغيني ولا رد على رسالتي، وفالخاص كتب نيشان.
 
-🎮 الألعاب:
-.ايموجي - خمن الإيموجي (+100 نقطة)
+💰 *نقاط*
 .نقاطي - شحال عندك من نقطة
-.سبين <المبلغ> - دور العجلة وراهن بالنقاط
+.يومي - هدية كل 24 ساعة
+.بنك - الجيب والبنك
+.حط 100 / .حط الكل
+.سحب 100 / .سحب الكل
+.هدية @العضو 100
+.سرقة @العضو - سرق من الجيب
+.حماية - حماية من السرقة 8 سوايع
+.سلف @العضو 100 - طلب سلف
+.ديوني - الديون
+.رجع @العضو 100 - رجع الدين
 .المتصدرين - أول 10 لاعبين
+.score - المتصدرين
 
+💍 *زواج*
+.زواج @العضو - طلب زواج
+.قبول / .رفض - جواب على الزواج ولا السلف
+.زواجي - الشريك ديالك
+.طلاق
+.المزوجين - أزواج المجموعة
+
+👥 *مجموعة*
+rules - قوانين المجموعة
+.vote السؤال | اقتراح | اقتراح - تصويت
+.groupadmins - مشرفين المجموعة
+.groupinfo - معلومات المجموعة
+.تحذيراتي - شحال عندك من تحذير
+لأدمين المجموعة:
+.حمايةالمجموعة تشغيل / إيقاف
+.تحذير @العضو
+.ترحيب تشغيل / إيقاف
+.وداع تشغيل / إيقاف
 للمالك وأدمن البوت (رد على العضو ولا منشنو):
 .kick / .ban - طرد
 .warn - إنذار
@@ -45,17 +70,29 @@ rules - قوانين المجموعة
 .unwarn - مسح الإنذارات
 .delete - مسح رسالة
 .mute / .unmute - سد وحل المجموعة
-
-لأدمين المجموعة:
-.ترحيب تشغيل / إيقاف
-.وداع تشغيل / إيقاف
-
 للمالك فقط:
 .addadmin / .removeadmin - أدمن البوت
 .admins - لائحة أدمن البوت
 .botlock / .botunlock - قفل أوامر الإدارة
 .aiopen / .aiclose - حل ولا سد الذكاء الاصطناعي على الناس
-.translate - رد على رسالة باش تترجمها`;
+
+ℹ️ *معلومات*
+creator - معلومات البوت
+.owner - مالك البوت
+.المالك - معلومات مالك البوت
+.بطاقتي / .بطاقة @العضو
+.صلاة <المدينة> - أوقات الصلاة
+.طقس <المدينة> - حالة الجو
+
+🎮 *ترفيه*
+.quiz - مسابقة بجولات بلا حدود
+.quizstop - توقيف المسابقة
+.لعبة محتال - لعبة المحتال
+.ايموجي - خمن الإيموجي (+100 نقطة)
+.سبين <المبلغ> - دور العجلة وراهن بالنقاط
+.حظي - حظك اليوم
+.شخصيتي - تحليل للضحك
+.حظنا @العضو - التوافق`;
 
 const RULES = `📜 قوانين المجموعة
 
@@ -66,7 +103,7 @@ const RULES = `📜 قوانين المجموعة
 5. ما تنشرش معلومات ولا صور ديال شي واحد بلا إذنو.`;
 
 const textOf = content => (content?.conversation || content?.extendedTextMessage?.text ||
-  content?.imageMessage?.caption || '').trim();
+  content?.imageMessage?.caption || content?.videoMessage?.caption || '').trim();
 
 async function makeSticker(sock, msg, content) {
   // The image is either this message or the one it replies to
@@ -101,6 +138,7 @@ export async function handleCommand(sock, msg) {
   const say = (text, mentions = []) => sock.sendMessage(from, { text, mentions });
   if (await handlePrediction(sock, msg, body, sender)) return;
   if (await handleSpin(sock, msg, body, sender)) return;
+  if (await handleFeature(sock, msg, content, body, sender)) return;
   if ((command === 'menu' || command === '.menu') && !args) return say(MENU);
   if (command === 'ping' && !args) return say('Pong! 🏓 البوت خدام.');
   if (command === 'creator' && !args) return say('صُنع باستعمال Baileys ❤️');

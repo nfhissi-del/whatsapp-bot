@@ -39,7 +39,14 @@ function getRetryAfter(err) {
   return 0;
 }
 
-async function ask(input, instruction) {
+// The first answers in about a second; the second stands in when the first is busy or slow
+export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+const modelFor = attempt => {
+  const list = [...new Set([process.env.GEMINI_MODEL, ...MODELS].filter(Boolean))];
+  return list[attempt % list.length];
+};
+
+async function ask(input, instruction, attempt) {
   const res = await fetch(
     'https://generativelanguage.googleapis.com/v1beta/interactions',
     {
@@ -52,7 +59,7 @@ async function ask(input, instruction) {
       },
 
       body: JSON.stringify({
-        model: process.env.GEMINI_MODEL || 'gemini-helium',
+        model: modelFor(attempt),
         system_instruction: instruction,
         input,
         store: false
@@ -92,7 +99,7 @@ async function ask(input, instruction) {
 async function askWithRetry(input, instruction) {
   for (let attempt = 0; ; attempt++) {
     try {
-      const answer = await ask(input, instruction);
+      const answer = await ask(input, instruction, attempt);
 
       return {
         answer,

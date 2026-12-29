@@ -8,18 +8,25 @@ import { handleCommand } from './commands.js';
 import { handlePermissions, ownerNumber, rememberOwnerName } from './permissions.js';
 import { useSocket } from './quiz.js';
 import { handleModeration } from './moderation.js';
+import { guardMessage } from './protection.js';
+import { noteActivity } from './card.js';
 
 const SESSION_DIR = './session';
 
 // WhatsApp limits how often a pairing code may be asked for; asking again at once keeps the limit up
 const PAIRING_WAIT_MS = 10 * 60_000;
 // The bot's own data, which outlives a WhatsApp login
-const DATA_FILES = ['spin-points.json', 'bot-settings.json', 'warnings.json', 'group-settings.json'];
+const DATA_FILES = ['social.json', 'spin-points.json', 'bot-settings.json', 'warnings.json', 'group-settings.json'];
 
 // Empties the folder instead of removing it, so it can be a mounted volume.
 async function clearSession() {
   const files = await readdir(SESSION_DIR);
   await Promise.all(files.filter(f => !DATA_FILES.includes(f)).map(f => rm(`${SESSION_DIR}/${f}`, { recursive: true, force: true })));
+}
+
+function recordActivity(sock, msg) {
+  if (msg.key.fromMe) return Promise.resolve();
+  return noteActivity(msg.key.remoteJid, msg.key.participant || msg.key.remoteJid, msg.pushName);
 }
 
 async function startBot() {
@@ -100,6 +107,9 @@ async function startBot() {
         // Its own catch: failing to save a name must not cost the command
         await rememberOwnerName(sock, msg).catch(err => console.log('Owner name error:', err.message));
         if (await handlePermissions(sock, msg)) continue;
+        // A removed link or flood is answered by nothing else
+        if (await guardMessage(sock, msg)) continue;
+        await recordActivity(sock, msg).catch(err => console.log('Profile error:', err.message));
         if (await handleModeration(sock, msg)) continue;
         await handleImpostor(sock, msg);
         await handleCommand(sock, msg);
