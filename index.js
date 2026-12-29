@@ -40,7 +40,9 @@ async function startBot() {
 
   const sock = makeWASocket({
     auth: state,
-    printQRInTerminal: false
+    printQRInTerminal: false,
+    // A pairing code works while the login connection stays open: about 6 minutes with this, under 3 without
+    qrTimeout: 60_000
   });
 
   sock.ev.on('creds.update', saveCreds);
