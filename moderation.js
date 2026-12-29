@@ -4,6 +4,7 @@ import { areJidsSameUser, normalizeMessageContent } from '@whiskeysockets/bailey
 
 import { allIds, isOwner, loadSettings, ownerJid, roleOf, senderIds } from './permissions.js';
 import { isInsult } from './profanity.js';
+import { protectionOn } from './protection.js';
 
 // From this many warnings on, the admins are asked to decide on a punishment
 const SUGGEST_AT = 3;
@@ -33,7 +34,21 @@ const isSame = (member, jid) => Boolean(jid) && idsOf(member).some(id => areJids
 const isBot = (sock, member) => isSame(member, sock.user?.id) || isSame(member, sock.user?.lid);
 const isAdmin = member => Boolean(member?.admin);
 
-async function addWarning(group, jid) {
+export const warningsOf = async (group, jid) => (await loadWarnings())[group]?.[jid] || 0;
+
+// With group protection on, the third warning removes the member, when the bot is able to
+export async function kickIfDue(sock, group, target, participants, count) {
+  if (count < SUGGEST_AT || !await protectionOn(group)) return false;
+  if (!participants.some(p => isAdmin(p) && isBot(sock, p)) || isAdmin(target) || isBot(sock, target)) return false;
+  const [result] = await sock.groupParticipantsUpdate(group, [target.id], 'remove');
+  if (result?.status !== '200') return false;
+  delete (await loadWarnings())[group][target.id];
+  await saveWarnings();
+  await sock.sendMessage(group, { text: `🚫 تطرد ${tag(target.id)} بعد 3 تحذيرات.`, mentions: [target.id] });
+  return true;
+}
+
+export async function addWarning(group, jid) {
   const all = await loadWarnings();
   all[group] ??= {};
   const count = all[group][jid] = (all[group][jid] || 0) + 1;
@@ -52,6 +67,7 @@ async function deciders(sock, participants) {
 
 async function warn(sock, group, target, participants, reason) {
   const count = await addWarning(group, target.id);
+  if (await kickIfDue(sock, group, target, participants, count)) return;
   let text = `⚠️ إنذار لـ ${tag(target.id)}: ${reason}\nعدد الإنذارات: ${count}`;
   const mentions = [target.id];
   if (count >= SUGGEST_AT) {
