@@ -1,6 +1,7 @@
 // لعبة Spin: .نقاطي و .سبين و .المتصدرين. Every chat has its own points and leaderboard.
 import { randomInt } from 'crypto';
 
+import { isOwner, senderIds } from './permissions.js';
 import { START_POINTS, getPoints, loadPoints, savePoints, showLeaderboard } from './points.js';
 
 export { POINTS_FILE } from './points.js';
@@ -8,10 +9,9 @@ export { START_POINTS };
 export const MIN_BET = 10;
 export const COOLDOWN_MS = 10_000;
 
-// The player gets back bet × multiplier. Weights are out of 1000; on average 98.5% of a bet returns
+// The player gets back bet × multiplier. Weights are out of 1000: 700 lose, 300 win. The owner always wins
 export const WHEEL = [
-  { multiplier: 0, weight: 500, label: '💥 خسارة' },
-  { multiplier: 1, weight: 200, label: '↩️ استرجعتي الرهان' },
+  { multiplier: 0, weight: 700, label: '💥 خسارة' },
   { multiplier: 2, weight: 200, label: '✨ ربح x2' },
   { multiplier: 3, weight: 70, label: '🔥 ربح x3' },
   { multiplier: 5, weight: 25, label: '💎 ربح x5' },
@@ -32,13 +32,13 @@ const HELP = `🎰 لعبة Spin
 مثال: .سبين 100
 
 أقل رهان ${MIN_BET} نقاط، وبين كل سبين وسبين 10 ثواني.
-العجلة تقدر تعطيك: خسارة، استرجاع الرهان، x2، x3، x5، ولا الجائزة الكبرى x10.
+العجلة تقدر تعطيك: خسارة، x2، x3، x5، ولا الجائزة الكبرى x10.
 شحال عندك: .نقاطي`;
 
 const lastSpin = new Map();
 const tag = jid => `@${jid.split('@')[0]}`;
 
-async function spin(chat, player, args, say) {
+async function spin(chat, player, args, say, lucky) {
   if (!args) return say(HELP);
   if (!/^\d+$/.test(args)) return say(`❌ المبلغ خاصو يكون رقم موجب.\n\n${HELP}`);
   const bet = Number(args);
@@ -54,7 +54,9 @@ async function spin(chat, player, args, say) {
   const balance = all[chat][player];
   if (bet > balance) return say(`❌ ما عندكش هاد المبلغ. رصيدك: ${balance} نقطة.`);
 
-  const { multiplier, label } = slotFor(randomInt(TOTAL_WEIGHT));
+  // The winning slots sit after the losing one
+  const roll = lucky ? randomInt(WHEEL[0].weight, TOTAL_WEIGHT) : randomInt(TOTAL_WEIGHT);
+  const { multiplier, label } = slotFor(roll);
   const change = bet * multiplier - bet;
   all[chat][player] = balance + change;
   lastSpin.set(key, Date.now());
@@ -76,7 +78,7 @@ export async function handleSpin(sock, msg, body, sender) {
   const chat = msg.key.remoteJid;
   const say = (text, mentions = []) => sock.sendMessage(chat, { text, mentions });
   try {
-    if (first === '.سبين') await spin(chat, sender, args, say);
+    if (first === '.سبين') await spin(chat, sender, args, say, isOwner(await senderIds(sock, msg)));
     else if (first === '.المتصدرين') await showLeaderboard(chat, say);
     else await say(`💰 ${tag(sender)} عندك ${await getPoints(chat, sender)} نقطة.`, [sender]);
   } catch (err) {

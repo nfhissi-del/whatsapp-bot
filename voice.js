@@ -9,6 +9,7 @@ import ffmpeg from 'ffmpeg-static';
 
 import { geminiText } from './gemini.js';
 import { isOwner, loadSettings, senderIds } from './permissions.js';
+import { persona } from './mila.js';
 import { saveStore, section } from './store.js';
 import { contextOf, cooldown, norm } from './util.js';
 
@@ -18,7 +19,7 @@ const PART = 450;
 const MAX_PARTS = 3;
 const BUSY = 'ما قدرتش نجاوب دابا، الذكاء الاصطناعي ما ردش.';
 
-const VOICE_INSTRUCTION = `أنت مساعد داخل واتساب وجوابك غادي يتقرا بصوت. جاوب بنفس لغة السؤال، وبالدارجة المغربية إلا كان بالدارجة.
+const VOICE_INSTRUCTION = `جوابك غادي يتقرا بصوت.
 اختصر (أقل من 80 كلمة)، بلا رموز ولا قوائم ولا ايموجي ولا تنسيق.`;
 
 // Whole sentences in each part, so a long answer is never cut mid-word
@@ -108,7 +109,8 @@ export async function handleVoice({ sock, msg, chat, sender, args, say }) {
   if (!await aiAllowed(sock, msg)) return say('الذكاء الاصطناعي مسدود دابا.');
   const wait = cooldown(`voice ${sender}`, 15_000);
   if (wait) return say(`⏳ تسنى ${wait} ثانية.`);
-  const answer = await geminiText(args.slice(0, 1500), VOICE_INSTRUCTION);
+  const owner = isOwner(await senderIds(sock, msg));
+  const answer = await geminiText(args.slice(0, 1500), `${persona(owner)}\n${VOICE_INSTRUCTION}`);
   if (!answer) return say(BUSY);
   return sendSpoken(sock, chat, answer, msg);
 }

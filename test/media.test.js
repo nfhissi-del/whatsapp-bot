@@ -8,6 +8,7 @@ import { join } from 'path';
 process.env.OWNER_NUMBER = '212600574886';
 process.env.PIXABAY_API_KEY = 'secret-key';
 process.env.GEMINI_API_KEY = 'x';
+process.env.YTDLP_PATH = '/no/yt-dlp';
 let web = 'ok';
 const asked = [];
 globalThis.fetch = async url => {
@@ -101,8 +102,9 @@ test('admins switch each message off per group', async () => {
 });
 
 test('.اغنية sends details, cover and clip, and explains failures', async () => {
-  assert.match(await send('.أغنية سعد لمجرد'), /Song[\s\S]*Artist[\s\S]*music\.test/);
-  assert.ok(sent[0].image && sent[1].audio);
+  // With no downloader here, there is no full copy: it says so and sends no 30 second clip
+  assert.match(await send('.أغنية سعد لمجرد'), /Song[\s\S]*Artist[\s\S]*كاملة[\s\S]*music\.test/);
+  assert.ok(!sent.some(m => m.audio));
   web = 'empty';
   assert.match(await send('.اغنية xyz'), /ما لقيت والو/);
   web = 'down';
