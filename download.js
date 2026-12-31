@@ -37,7 +37,7 @@ export function siteOf(link) {
 
 let binary;
 // The released program, checked against its published hash; a new one each day, as sites change often
-function ytdlp() {
+export function ytdlp() {
   if (process.env.YTDLP_PATH) return Promise.resolve(process.env.YTDLP_PATH);
   if (binary && Date.now() - binary.at < REFRESH_MS) return binary.path;
   const path = (async () => {

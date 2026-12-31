@@ -10,6 +10,7 @@ import { useSocket } from './quiz.js';
 import { handleModeration } from './moderation.js';
 import { guardMessage } from './protection.js';
 import { noteActivity } from './card.js';
+import { commandRule } from './mila.js';
 
 const SESSION_DIR = './session';
 
@@ -110,6 +111,8 @@ async function startBot() {
         // A removed link or flood is answered by nothing else
         if (await guardMessage(sock, msg)) continue;
         await recordActivity(sock, msg).catch(err => console.log('Profile error:', err.message));
+        // Only the owner may leave out the dot of a command
+        if (!await commandRule(sock, msg)) continue;
         if (await handleModeration(sock, msg)) continue;
         await handleImpostor(sock, msg);
         await handleCommand(sock, msg);

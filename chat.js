@@ -3,6 +3,7 @@
 import { areJidsSameUser } from '@whiskeysockets/baileys';
 
 import { geminiReply } from './gemini.js';
+import { persona } from './mila.js';
 import { isOwner, loadSettings, senderIds } from './permissions.js';
 import { sendSpoken, wantsVoice } from './voice.js';
 
@@ -10,8 +11,8 @@ const HISTORY = 12;
 const MAX_WAITING = 3; // per chat, so a flood of mentions doesn't become a flood of replies
 const MAX_AGE_S = 120; // messages delivered after downtime get no late answers
 
-const INSTRUCTION = `أنت مساعد ذكي داخل واتساب. جاوب بنفس اللغة أو الدارجة التي كتب بها المستخدم، وبنفس الحروف (عربية أو لاتينية). كن مختصرا وطبيعيا.
-ستتلقى آخر رسائل المحادثة، كل سطر يبدأ باسم صاحبه، وسطرك يبدأ بـ "البوت". أجب على الرسالة الأخيرة فقط، بدون كتابة اسمك في البداية.`;
+const INSTRUCTION = `اكتبي بنفس حروف المستخدم (عربية أو لاتينية).
+ستتلقى آخر رسائل المحادثة، كل سطر يبدأ باسم صاحبه، وسطرك يبدأ بـ "البوت" (هي أنتِ، ميلا). أجب على الرسالة الأخيرة فقط، بدون كتابة اسمك في البداية.`;
 
 const histories = new Map();
 const queues = new Map();
@@ -47,10 +48,11 @@ export function handleChat(sock, msg, content, body) {
   queues.set(chat, queue);
   queue.waiting++;
   queue.tail = queue.tail.then(async () => {
-    if (!(await loadSettings()).aiOpen && !isOwner(await senderIds(sock, msg))) return;
+    const owner = isOwner(await senderIds(sock, msg));
+    if (!(await loadSettings()).aiOpen && !owner) return;
     const quoted = context?.quotedMessage?.conversation || context?.quotedMessage?.extendedTextMessage?.text;
     remember(chat, name, quoted ? `(ردا على: "${quoted.slice(0, 300)}") ${text}` : text);
-    const answer = await geminiReply(histories.get(chat).join('\n'), INSTRUCTION);
+    const answer = await geminiReply(histories.get(chat).join('\n'), `${persona(owner)}\n${INSTRUCTION}`);
     remember(chat, 'البوت', answer);
     if (!group && await wantsVoice(chat)) await sendSpoken(sock, chat, answer);
     else await sock.sendMessage(chat, { text: answer }, group ? { quoted: msg } : undefined);

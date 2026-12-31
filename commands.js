@@ -8,6 +8,7 @@ import { handleFeature } from './features.js';
 import { geminiReply } from './gemini.js';
 import { handleGroupSettings } from './group-events.js';
 import { sendImages, sendSong } from './media.js';
+import { persona } from './mila.js';
 import { isOwner, loadSettings, senderIds } from './permissions.js';
 import { answerQuiz, quizOpen, showTotals, startQuiz, stopQuiz } from './quiz.js';
 import { handlePrediction } from './prediction.js';
@@ -15,7 +16,7 @@ import { handleSpin } from './spin.js';
 const MENU = `🤖 مرحبا بك في البوت!
 
 🧰 *أدوات*
-ping - اختبار البوت
+.ping - اختبار البوت
 .sticker - حول صورة لستيكر
 .ملصق - صورة ولا فيديو قصير لملصق
 .ملصقنص <النص> - ملصق فيه النص
@@ -26,7 +27,9 @@ ping - اختبار البوت
 .صوت تشغيل / إيقاف - أجوبة صوتية فالخاص
 .ترجمة <النص> - ترجمة (فرنسية / إنجليزية / عربية)
 .translate - رد على رسالة باش تترجمها (للمالك)
-.اغنية <سمية الأغنية> - قلب على أغنية
+.اغنية <سمية الأغنية> - الأغنية كاملة
+.قرآن - آية مع التفسير
+.حديث - حديث صحيح
 .صورة <شنو بغيتي> - قلب على صور
 💬 هضر معايا: طاغيني ولا رد على رسالتي، وفالخاص كتب نيشان.
 
@@ -53,7 +56,7 @@ ping - اختبار البوت
 .المزوجين - أزواج المجموعة
 
 👥 *مجموعة*
-rules - قوانين المجموعة
+.rules - قوانين المجموعة
 .vote السؤال | اقتراح | اقتراح - تصويت
 .groupadmins - مشرفين المجموعة
 .groupinfo - معلومات المجموعة
@@ -77,7 +80,7 @@ rules - قوانين المجموعة
 .aiopen / .aiclose - حل ولا سد الذكاء الاصطناعي على الناس
 
 ℹ️ *معلومات*
-creator - معلومات البوت
+.creator - معلومات البوت
 .owner - مالك البوت
 .المالك - معلومات مالك البوت
 .بطاقتي / .بطاقة @العضو
@@ -92,7 +95,9 @@ creator - معلومات البوت
 .سبين <المبلغ> - دور العجلة وراهن بالنقاط
 .حظي - حظك اليوم
 .شخصيتي - تحليل للضحك
-.حظنا @العضو - التوافق`;
+.حظنا @العضو - التوافق
+.قمر <المبلغ> - عجلة الرهان من 1 تال 10
+.قتال / .قتال @العضو - قتال ناروتو`;
 
 const RULES = `📜 قوانين المجموعة
 
@@ -140,8 +145,8 @@ export async function handleCommand(sock, msg) {
   if (await handleSpin(sock, msg, body, sender)) return;
   if (await handleFeature(sock, msg, content, body, sender)) return;
   if ((command === 'menu' || command === '.menu') && !args) return say(MENU);
-  if (command === 'ping' && !args) return say('Pong! 🏓 البوت خدام.');
-  if (command === 'creator' && !args) return say('صُنع باستعمال Baileys ❤️');
+  if ((command === 'ping' || command === '.ping') && !args) return say('Pong! 🏓 البوت خدام.');
+  if ((command === 'creator' || command === '.creator') && !args) return say('صُنع باستعمال Baileys ❤️');
   if ((command === 'rules' || command === '.rules') && !args) return say(RULES);
 
   if (command === '.vote') {
@@ -188,8 +193,7 @@ export async function handleCommand(sock, msg) {
 
   if (isAi) {
     if (!owner && !(await loadSettings()).aiOpen) return;
-    return say(await geminiReply(args.slice(0, 2000),
-      'أنت مساعد داخل واتساب. جاوب باختصار وبنفس لغة السؤال، بما فيها الدارجة المغربية.'));
+    return say(await geminiReply(args.slice(0, 2000), persona(owner)));
   }
 
   if (owner) {

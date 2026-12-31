@@ -1,6 +1,7 @@
 // .حظي, .شخصيتي and .حظنا. A result depends on who and which day, so asking again changes nothing.
 import { createHash } from 'crypto';
 
+import { isOwner, senderIds } from './permissions.js';
 import { isGroup, tag, targetOf } from './util.js';
 
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date());
@@ -47,8 +48,10 @@ export function luckOf(chat, member, day = today()) {
 export const matchOf = (chat, a, b, day = today()) => number('match', chat, ...[a, b].sort(), day) % 101;
 
 export const FUN_COMMANDS = {
-  '.حظي': ({ chat, sender, say }) => {
-    const { percent, line } = luckOf(chat, sender);
+  '.حظي': async ({ sock, msg, chat, sender, say }) => {
+    const { percent, line } = isOwner(await senderIds(sock, msg))
+      ? { percent: 100, line: 'الحظ كلو ديالك اليوم 👑' }
+      : luckOf(chat, sender);
     return say(`🍀 ${tag(sender)} حظك اليوم: ${percent}%\n${line}`, [sender]);
   },
   '.شخصيتي': ({ chat, sender, say }) => {

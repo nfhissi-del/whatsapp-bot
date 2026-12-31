@@ -1,6 +1,8 @@
 // The router for the newer commands.
 import { handleCard } from './card.js';
 import { handleDownload } from './download.js';
+import { handleQamar, handleQital } from './games.js';
+import { handleHadith, handleQuran } from './islam.js';
 import { FUN_COMMANDS } from './fun.js';
 import { handleInfo } from './info.js';
 import { MARRIAGE_COMMANDS } from './marriage.js';
@@ -31,6 +33,10 @@ add(['.بطاقتي'], handleCard);
 add(['.بطاقه'], handleCard, '.بطاقة');
 add(['.صلاة'], handleInfo);
 add(['.طقس'], handleInfo);
+add(['.قمر'], handleQamar);
+add(['.قتال'], handleQital);
+add(['.قران'], handleQuran, '.قرآن');
+add(['.حديث'], handleHadith);
 for (const name of ['.حمايةالمجموعة', '.تحذير', '.تحذيراتي']) add([name], handleProtection);
 
 // Commands that move points get a short wait, so a flood of them changes nothing

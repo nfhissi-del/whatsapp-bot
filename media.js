@@ -1,5 +1,6 @@
-// .اغنية searches Apple's iTunes catalogue (no key). .صورة searches Pixabay with safe search on.
+// .اغنية names the song with Apple's iTunes catalogue (no key) and sends it whole (song.js). .صورة searches Pixabay with safe search on.
 import { geminiText } from './gemini.js';
+import { fullSong } from './song.js';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const DAY_MS = 24 * 60 * 60_000;
@@ -26,23 +27,40 @@ async function file(url) {
   }
 }
 
+let songs = 0;
 export async function sendSong(sock, chat, query, say) {
-  if (!query) return say('كتب سمية الأغنية ولا الفنان: .اغنية سعد لمجرد');
+  if (!query) return say('كتب سمية الأغنية ولا الفنان: .اغنية سعد لمجرد المعلم');
+  if (songs >= 2) return say('⏳ كاين أغاني كيتحملو، تسنى شوية.');
+  songs++;
   try {
-    const params = new URLSearchParams({ term: query.slice(0, 100), media: 'music', entity: 'song', limit: '1', country: 'MA', explicit: 'No' });
-    const [song] = (await (await get(`https://itunes.apple.com/search?${params}`)).json()).results;
-    if (!song) return say('ما لقيت والو. تأكد من سمية الأغنية ولا الفنان وعاود.');
-
-    const caption = `🎵 ${song.trackName}\n🎤 ${song.artistName}\n🔗 ${song.trackViewUrl}`;
-    const cover = await file(song.artworkUrl100?.replace('100x100', '600x600'));
+    // Apple's catalogue gives the right name, artist, cover and length
+    let song;
+    let down = false;
+    try {
+      const params = new URLSearchParams({ term: query.slice(0, 100), media: 'music', entity: 'song', limit: '1', country: 'MA', explicit: 'No' });
+      [song] = (await (await get(`https://itunes.apple.com/search?${params}`)).json()).results;
+    } catch (err) {
+      down = true;
+      console.log('Song error:', err.message);
+    }
+    let full = null;
+    try {
+      full = await fullSong(query.slice(0, 100), song);
+    } catch (err) {
+      console.log('Song search error:', err.message.slice(0, 200));
+    }
+    if (!full) {
+      if (song) return say(`ما قدرتش نجيب "${song.trackName}" ديال ${song.artistName} كاملة: ما لقيتش نسخة كاملة مطابقة.\n🔗 ${song.trackViewUrl}`);
+      return say(down ? 'ما قدرتش نقلب على الأغنية دابا.' : 'ما لقيت والو. زيد سمية الفنان مع سمية الأغنية.');
+    }
+    const length = `${Math.floor(full.seconds / 60)}:${String(full.seconds % 60).padStart(2, '0')}`;
+    const caption = `🎵 ${full.title}\n🎤 ${full.artist}\n⏱️ ${length}`;
+    // Apple's cover only when the track is the song Apple named
+    const cover = full.matched ? await file(song.artworkUrl100?.replace('100x100', '600x600')) : null;
     await sock.sendMessage(chat, cover ? { image: cover, caption } : { text: caption });
-
-    // Apple offers a 30 second preview for this purpose; the full song is at the link
-    const clip = await file(song.previewUrl);
-    if (clip) await sock.sendMessage(chat, { audio: clip, mimetype: 'audio/mp4' });
-  } catch (err) {
-    console.log('Song error:', err.message);
-    return say('ما قدرتش نقلب على الأغنية دابا، عاود من بعد.');
+    await sock.sendMessage(chat, { audio: full.audio, mimetype: 'audio/mp4' });
+  } finally {
+    songs--;
   }
 }
 
