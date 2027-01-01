@@ -10,6 +10,7 @@ import { MONEY_COMMANDS } from './money.js';
 import { handleProtection } from './protection.js';
 import { answerRequest } from './requests.js';
 import { handleSticker } from './stickers.js';
+import { SURVIVAL_NAMES, handleSurvival } from './survival.js';
 import { handleTranslate, handleVoice } from './voice.js';
 import { cooldown } from './util.js';
 
@@ -21,6 +22,7 @@ const add = (names, handler, command) => {
 const key = name => name.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
 
 for (const [name, handler] of Object.entries({ ...MONEY_COMMANDS, ...MARRIAGE_COMMANDS, ...FUN_COMMANDS })) add([name], handler);
+for (const name of SURVIVAL_NAMES) add([name], handleSurvival);
 add(['.قبول'], answerRequest);
 add(['.رفض'], answerRequest);
 add(['.ملصق'], handleSticker);

@@ -17,7 +17,7 @@ const SESSION_DIR = './session';
 // WhatsApp limits how often a pairing code may be asked for; asking again at once keeps the limit up
 const PAIRING_WAIT_MS = 10 * 60_000;
 // The bot's own data, which outlives a WhatsApp login
-const DATA_FILES = ['social.json', 'spin-points.json', 'bot-settings.json', 'warnings.json', 'group-settings.json'];
+const DATA_FILES = ['social.json', 'spin-points.json', 'bot-settings.json', 'warnings.json', 'group-settings.json', 'survival.json'];
 
 // Empties the folder instead of removing it, so it can be a mounted volume.
 async function clearSession() {
