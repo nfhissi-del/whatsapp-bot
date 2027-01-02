@@ -6,7 +6,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 process.env.OWNER_NUMBER = '212600574886';
-process.env.PIXABAY_API_KEY = 'secret-key';
 process.env.GEMINI_API_KEY = 'x';
 process.env.YTDLP_PATH = '/no/yt-dlp';
 process.env.APIFY_TOKEN = 'apify-secret';
@@ -25,8 +24,7 @@ globalThis.fetch = async (url, options) => {
     return { ok: true, json: async () => ({ steps: [{ type: 'model_output', content: [{ text: 'sports car' }] }] }) };
   }
   const results = web === 'empty' ? [] : [{ trackName: 'Song', artistName: 'Artist', trackViewUrl: 'https://music.test/1', artworkUrl100: 'https://art.test/100x100.jpg', previewUrl: 'https://audio.test/a.m4a' }];
-  const hits = web === 'empty' ? [] : [1, 2, 3, 4].map(n => ({ webformatURL: `https://img.test/${n}.jpg` }));
-  return { ok: true, headers: new Headers(), json: async () => ({ results, hits }), arrayBuffer: async () => new ArrayBuffer(4) };
+  return { ok: true, headers: new Headers(), json: async () => ({ results }), arrayBuffer: async () => new ArrayBuffer(4) };
 };
 
 const { BATCH, handleParticipants } = await import('../group-events.js');
@@ -128,27 +126,13 @@ test('.صورة sends one Pinterest image, with a cooldown per person', async ()
   assert.match(await send('.صورة قطة'), /تسنى \d+ ثانية/);
   assert.equal(asked.length, 0);
   assert.match(await send('.صورة', '2@lid'), /كتب شنو بغيتي/);
+  assert.match(await send('.صورة porn', '2@lid'), /ما مسموحش/);
+  assert.equal(asked.length, 0);
   web = 'empty';
   assert.match(await send('.صورة qqq', '2@lid'), /ما لقيت حتى صورة/);
   web = 'down';
   const reply = await send('.صورة www', '3@lid');
   assert.match(reply, /وقع مشكل/);
-  assert.doesNotMatch(reply, /secret/);
-  web = 'ok';
-});
-
-test('.صور sends three safe images, and explains failures', async () => {
-  assert.match(await send('.صور سيارة رياضية'), /قلبت على: سيارة رياضية/);
-  assert.equal(sent.filter(m => m.image).length, 3);
-  assert.match(asked[1], /safesearch=true/);
-  assert.match(asked[1], /q=sports\+car/);
-  assert.match(await send('.صور porn'), /ما مسموحش/);
-  assert.equal(asked.length, 0);
-  web = 'empty';
-  assert.match(await send('.صور qqq'), /ما لقيت حتى صورة/);
-  web = 'down';
-  const reply = await send('.صور www');
-  assert.match(reply, /ما قدرتش/);
   assert.doesNotMatch(reply, /secret/);
   web = 'ok';
 });
