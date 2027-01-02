@@ -1,4 +1,4 @@
-// .اغنية names the song with Apple's iTunes catalogue (no key) and sends it whole (song.js). .صورة searches Pixabay with safe search on.
+// .اغنية names the song with Apple's iTunes catalogue (no key) and sends it whole (song.js). .صورة searches Pinterest through Apify; .صور searches Pixabay with safe search on.
 import { geminiText } from './gemini.js';
 import { fullSong } from './song.js';
 
@@ -64,6 +64,46 @@ export async function sendSong(sock, chat, query, say) {
   }
 }
 
+const PINTEREST = 'https://api.apify.com/v2/acts/themineworks~pinterest-search-scraper/run-sync-get-dataset-items';
+export const PINTEREST_COOLDOWN_MS = 30_000;
+// Every run costs Apify credit: one search per person per cooldown
+const lastSearch = new Map();
+
+export async function sendPinterest(sock, chat, query, sender, say) {
+  if (!query) return say('كتب شنو بغيتي من بعد الأمر: .صورة رونالدو ريال مدريد');
+  if (BLOCKED.test(query)) return say('هاد البحث ما مسموحش.');
+  if (!process.env.APIFY_TOKEN) {
+    console.log('Pinterest error: APIFY_TOKEN is not set');
+    return say('البحث فـ Pinterest مازال ما تفعلش.');
+  }
+  const now = Date.now();
+  const wait = (lastSearch.get(sender) ?? 0) + PINTEREST_COOLDOWN_MS - now;
+  if (wait > 0) return say(`⏳ تسنى ${Math.ceil(wait / 1000)} ثانية وعاود.`);
+  if (lastSearch.size >= 500) lastSearch.clear();
+  lastSearch.set(sender, now);
+  try {
+    // timeout: Apify stops the run itself, so one we gave up on doesn't keep costing
+    const res = await fetch(`${PINTEREST}?timeout=90`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.APIFY_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ searchQueries: [query], maxItems: 5 }),
+      signal: AbortSignal.timeout(100_000)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    // The run also returns report rows, which have no image_url
+    const results = (await res.json()).filter(item => item.image_url);
+    if (!results.length) return say(`ما لقيت حتى صورة على "${query}". جرب كلمات أخرى.`);
+    for (const { image_url } of results) {
+      const image = await file(image_url);
+      if (image) return await sock.sendMessage(chat, { image, caption: query });
+    }
+    return say('لقيت الصورة ولكن ما قدرتش نحملها، عاود من بعد.');
+  } catch (err) {
+    console.log('Pinterest error:', err.message);
+    return say('وقع مشكل فـ البحث، عاود من بعد شوية.');
+  }
+}
+
 // Pixabay asks for results to be cached for a day
 const searches = new Map();
 
@@ -88,7 +128,7 @@ async function searchImages(query) {
 }
 
 export async function sendImages(sock, chat, query, say) {
-  if (!query) return say('كتب شنو بغيتي: .صورة سيارة رياضية');
+  if (!query) return say('كتب شنو بغيتي: .صور سيارة رياضية');
   if (BLOCKED.test(query)) return say('هاد البحث ما مسموحش.');
   if (!process.env.PIXABAY_API_KEY) {
     console.log('Image error: PIXABAY_API_KEY is not set');
