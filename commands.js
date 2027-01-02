@@ -7,7 +7,7 @@ import { answerEmoji, startEmoji } from './emoji.js';
 import { handleFeature } from './features.js';
 import { geminiReply } from './gemini.js';
 import { handleGroupSettings } from './group-events.js';
-import { sendImages, sendSong } from './media.js';
+import { sendImages, sendPinterest, sendSong } from './media.js';
 import { persona } from './mila.js';
 import { isOwner, loadSettings, senderIds } from './permissions.js';
 import { answerQuiz, quizOpen, showTotals, startQuiz, stopQuiz } from './quiz.js';
@@ -30,7 +30,8 @@ const MENU = `🤖 مرحبا بك في البوت!
 .اغنية <سمية الأغنية> - الأغنية كاملة
 .قرآن - آية مع التفسير
 .حديث - حديث صحيح
-.صورة <شنو بغيتي> - قلب على صور
+.صورة <شنو بغيتي> - صورة من Pinterest
+.صور <شنو بغيتي> - 3 صور من Pixabay
 💬 هضر معايا: طاغيني ولا رد على رسالتي، وفالخاص كتب نيشان.
 
 💰 *نقاط*
@@ -182,7 +183,8 @@ export async function handleCommand(sock, msg) {
   if (await handleGroupSettings(sock, msg, command, args, say)) return;
   const plain = command.replace(/[أإآ]/g, 'ا').replace(/ه$/, 'ة');
   if (plain === '.اغنية') return sendSong(sock, from, args, say);
-  if (plain === '.صورة') return sendImages(sock, from, args, say);
+  if (plain === '.صورة') return sendPinterest(sock, from, args, sender, say);
+  if (plain === '.صور') return sendImages(sock, from, args, say);
   if (command.replace(/[أإآ]/g, 'ا') === '.ايموجي' && !args) return startEmoji(from, say);
   if (/^[1-4]$/.test(body) && quizOpen(from)) return answerQuiz(from, sender, body);
   const bare = ['menu', 'ping', 'creator', 'rules'].includes(command) && !args;
