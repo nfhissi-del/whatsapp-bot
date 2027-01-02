@@ -1,5 +1,5 @@
 // Group administration and protection, in every group the bot is in
-import { readFile, writeFile } from 'fs/promises';
+import { readFile, rename, writeFile } from 'fs/promises';
 import { areJidsSameUser, normalizeMessageContent } from '@whiskeysockets/baileys';
 
 import { allIds, isOwner, loadSettings, ownerJid, roleOf, senderIds } from './permissions.js';
@@ -13,19 +13,29 @@ const WARNINGS_FILE = './session/warnings.json';
 const ADMIN_COMMANDS = ['.ban', '.kick', '.warn', '.unwarn', '.warnings', '.mute', '.unmute', '.delete'];
 const OPEN_COMMANDS = ['.groupadmins', '.groupinfo'];
 
-let warnings;
-async function loadWarnings() {
-  if (!warnings) {
-    try {
-      warnings = JSON.parse(await readFile(WARNINGS_FILE, 'utf8'));
-    } catch (err) {
-      if (err.code !== 'ENOENT') console.log('Warnings file error:', err.message);
-      warnings = {};
-    }
-  }
-  return warnings;
+let loading;
+let saving = Promise.resolve();
+
+// A damaged file is an error, never a fresh start over everyone's warnings
+function loadWarnings() {
+  loading ??= readFile(WARNINGS_FILE, 'utf8')
+    .then(JSON.parse)
+    .catch(err => {
+      if (err.code === 'ENOENT') return {};
+      loading = undefined;
+      throw err;
+    });
+  return loading;
 }
-const saveWarnings = () => writeFile(WARNINGS_FILE, JSON.stringify(warnings));
+
+// One write at a time, written aside first so a restart can't leave half a file
+function saveWarnings() {
+  saving = saving.then(async () => {
+    await writeFile(`${WARNINGS_FILE}.tmp`, JSON.stringify(await loadWarnings()));
+    await rename(`${WARNINGS_FILE}.tmp`, WARNINGS_FILE);
+  }).catch(err => console.log('Warnings save error:', err.message));
+  return saving;
+}
 
 const tag = jid => `@${jid.split('@')[0]}`;
 // WhatsApp names a member by a phone number id or a hidden @lid id

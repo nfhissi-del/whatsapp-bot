@@ -106,7 +106,8 @@ async function startBot() {
     // 'notify' is a live message from a phone. Replayed history and the bot's own replies are not
     if (type !== 'notify') return;
     for (const msg of messages) {
-      if (!msg.message) continue;
+      // A contact's status is not a chat: replying to one would post a status
+      if (!msg.message || msg.key.remoteJid === 'status@broadcast') continue;
       try {
         // Its own catch: failing to save a name must not cost the command
         await rememberOwnerName(sock, msg).catch(err => console.log('Owner name error:', err.message));

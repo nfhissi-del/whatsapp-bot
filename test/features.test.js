@@ -14,7 +14,7 @@ globalThis.fetch = async (url, options) => {
   prompts.push(JSON.parse(options.body).input);
   const status = replies.shift() ?? 200;
   if (status === 'network') throw new Error('socket hang up');
-  return { ok: status === 200, status, json: async () => ({ steps: [{ type: 'model_output', content: [{ text: 'AI answer' }] }] }) };
+  return { ok: status === 200, status, headers: { get: () => null }, json: async () => ({ steps: [{ type: 'model_output', content: [{ text: 'AI answer' }] }] }) };
 };
 
 const { handleCommand } = await import('../commands.js');
@@ -25,7 +25,7 @@ const { idle } = await import('../chat.js');
 const { EMOJI_MS, PUZZLES, bare } = await import('../emoji.js');
 const { getPoints, addPoints } = await import('../points.js');
 const { RETRY_DELAYS, geminiReply } = await import('../gemini.js');
-RETRY_DELAYS.splice(0, 2, 0, 0);
+RETRY_DELAYS.splice(0, RETRY_DELAYS.length, 0, 0, 0);
 
 before(async () => {
   process.chdir(await mkdtemp(join(tmpdir(), 'feat-')));
@@ -122,14 +122,19 @@ test('in a group the bot answers only a mention or a reply to it', async () => {
 test('Gemini failures are retried, then explained without details', async () => {
   replies = ['network', 503];
   assert.equal(await geminiReply('x', 'y'), 'AI answer');
-  replies = [500, 500, 500];
+  replies = [500, 500, 500, 500];
   assert.match(await geminiReply('x', 'y'), /^ما قدرتش نجاوب/);
-  replies = [429, 429, 429];
+  replies = [429, 429, 429, 429];
   assert.match(await geminiReply('x', 'y'), /ضغط/);
   prompts.length = 0;
   replies = [403];
   assert.doesNotMatch(await geminiReply('x', 'y'), /403|secret/);
   assert.equal(prompts.length, 1);
+});
+
+test('.صوت without a mention gets one answer, the voice one', async () => {
+  assert.match(await send('.صوت'), /^كتب سؤالك/);
+  assert.equal(sent.length, 1);
 });
 
 test('group-only commands say so in private', async () => {
