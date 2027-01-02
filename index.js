@@ -11,13 +11,15 @@ import { handleModeration } from './moderation.js';
 import { guardMessage } from './protection.js';
 import { noteActivity } from './card.js';
 import { commandRule } from './mila.js';
+import { resumeArk } from './ark/index.js';
 
 const SESSION_DIR = './session';
 
 // WhatsApp limits how often a pairing code may be asked for; asking again at once keeps the limit up
 const PAIRING_WAIT_MS = 10 * 60_000;
 // The bot's own data, which outlives a WhatsApp login
-const DATA_FILES = ['social.json', 'spin-points.json', 'bot-settings.json', 'warnings.json', 'group-settings.json', 'survival.json'];
+const DATA_FILES = ['social.json', 'spin-points.json', 'bot-settings.json', 'warnings.json', 'group-settings.json', 'survival.json',
+  'titan-ark.json', 'titan-ark.json.bak'];
 
 // Empties the folder instead of removing it, so it can be a mounted volume.
 async function clearSession() {
@@ -74,6 +76,7 @@ async function startBot() {
   sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
     if (!connection) return;
     console.log('Connection:', connection);
+    if (connection === 'open') resumeArk(sock).catch(err => console.log('TITAN ARK resume error:', err.message));
     if (connection !== 'close') return;
 
     clearTimeout(pairingTimer);

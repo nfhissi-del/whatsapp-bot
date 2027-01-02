@@ -1,4 +1,5 @@
 // The router for the newer commands.
+import { handleArk } from './ark/index.js';
 import { handleCard } from './card.js';
 import { handleDownload } from './download.js';
 import { handleQamar, handleQital } from './games.js';
@@ -23,6 +24,7 @@ const key = name => name.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
 
 for (const [name, handler] of Object.entries({ ...MONEY_COMMANDS, ...MARRIAGE_COMMANDS, ...FUN_COMMANDS })) add([name], handler);
 for (const name of SURVIVAL_NAMES) add([name], handleSurvival);
+add(['.ark'], handleArk);
 add(['.قبول'], answerRequest);
 add(['.رفض'], answerRequest);
 add(['.ملصق'], handleSticker);
@@ -53,6 +55,8 @@ export async function handleFeature(sock, msg, content, body, sender) {
   if (typed === key('.حماية') && key(args).startsWith(key('المجموعة'))) {
     typed = key('.حمايةالمجموعة');
   }
+  // Phones capitalise the first letter: .Ark is .ark
+  if (typed.toLowerCase() === '.ark') typed = '.ark';
   const entry = COMMANDS.get(typed);
   if (!entry) return false;
   // ".صوت @player" is a vote in the impostor game, which has handled it already
