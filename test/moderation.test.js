@@ -134,3 +134,11 @@ test('admins and groupinfo are open to members', async () => {
   assert.match((await send('2@lid', '.groupadmins')).text, /@1/);
   assert.match((await send('2@lid', '.groupinfo')).text, /الأعضاء: 6/);
 });
+
+test('a damaged warnings file is never written over', async () => {
+  const { writeFile, readFile } = await import('fs/promises');
+  await writeFile('session/warnings.json', '{broken');
+  const fresh = await import('../moderation.js?damaged');
+  await assert.rejects(fresh.addWarning('g@g.us', '1@lid'));
+  assert.equal(await readFile('session/warnings.json', 'utf8'), '{broken');
+});
